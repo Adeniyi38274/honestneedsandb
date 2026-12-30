@@ -9,10 +9,10 @@ import { useFilterStore } from '@/store/filterStore'
 import { useScrollProgress } from './useScrollProgress'
 import s from './landing.module.css'
 
-type Stats = { campaigns: number; supporters: number; funds_moved_cents: number }
+type Stats = { campaigns: number; members?: number; supporters: number; funds_moved_cents: number }
 
 const TWIST = 23 // degrees between neighboring beams before the tower lines up
-const GHOSTS = 6
+const BEAMS = 4 // the biggest causes, with the rest together in the last one
 // The backend names a need type after its cause: family_rent, medical_surgery.
 const CAUSES: Record<string, string> = {
   family: 'Family',
@@ -39,9 +39,18 @@ const Digit = ({ value }: { value: number }) => (
   </span>
 )
 
+const Digits = ({ text, waiting }: { text: string; waiting?: boolean }) => (
+  <div className={s.digits} data-waiting={waiting || undefined} aria-hidden>
+    {text.split('').map((d, i, all) => (
+      <Digit key={all.length - i} value={Number(d)} />
+    ))}
+  </div>
+)
+
 /**
- * Real platform totals. The tower has one beam per cause and untwists as it
- * scrolls into view; picking a beam rolls the big number to that cause's count.
+ * Real platform totals: open campaigns and members. The tower has a beam for
+ * each of the biggest causes and untwists as it scrolls into view; picking a
+ * beam rolls the campaign number to that cause's count.
  * Totals that are still zero stay hidden.
  */
 export default function LiveStats() {
@@ -73,17 +82,19 @@ export default function LiveStats() {
   })
 
   const live = useMemo(() => (needTypes ?? []).filter((t) => t.count > 0), [needTypes])
-  const causes = useMemo(
-    () =>
-      Object.entries(CAUSES)
-        .map(([id, name]) => {
-          const types = live.filter((t) => t.id.startsWith(`${id}_`))
-          return { id, name, types: types.map((t) => t.id), count: types.reduce((n, t) => n + t.count, 0) }
-        })
-        .filter((c) => c.count > 0)
-        .sort((a, b) => b.count - a.count),
-    [live]
-  )
+  const causes = useMemo(() => {
+    const all = Object.entries(CAUSES)
+      .map(([id, name]) => {
+        const types = live.filter((t) => t.id.startsWith(`${id}_`))
+        return { id, name, noun: name.toLowerCase(), types: types.map((t) => t.id), count: types.reduce((n, t) => n + t.count, 0) }
+      })
+      .filter((c) => c.count > 0)
+      .sort((a, b) => b.count - a.count)
+    if (all.length <= BEAMS) return all
+    const rest = all.splice(BEAMS - 1)
+    const other = { id: 'other', name: 'Other needs', noun: 'other', types: rest.flatMap((c) => c.types), count: rest.reduce((n, c) => n + c.count, 0) }
+    return [...all, other]
+  }, [live])
 
   const waiting = !done || isLoading
   const total = stats?.campaigns ?? 0
@@ -91,8 +102,13 @@ export default function LiveStats() {
 
   const cause = causes.find((c) => c.id === picked)
   const number = cause ? cause.count : total
-  const what = cause ? `${cause.name.toLowerCase()} campaigns open right now` : 'campaigns open right now'
-  const beams = waiting ? GHOSTS : causes.length
+  const plural = number === 1 ? 'campaign' : 'campaigns'
+  const what = `${cause ? cause.noun : 'open'} ${plural}` // always two words, so picking a beam never moves the tower
+  const members = stats?.members ?? 0
+  const beams = waiting ? BEAMS : causes.length
+  const shown = waiting ? '00' : String(number)
+  // Both numbers share one size, so it depends on the most digits they can have.
+  const digits = waiting ? 5 : String(total).length + (members ? String(members).length : 0)
 
   const facts = [
     !!stats?.supporters && [short.format(stats.supporters), stats.supporters === 1 ? 'supporter' : 'supporters'],
@@ -127,16 +143,20 @@ export default function LiveStats() {
     <div className={s.pulse} aria-busy={waiting}>
       <div>
         <p className="sr-only" aria-live="polite">
-          {waiting ? 'Counting open campaigns' : `${number} ${what}`}
+          {waiting ? 'Counting campaigns and members' : `${number} ${what}${members ? `, ${members} members` : ''}`}
         </p>
-        <div className={s.digits} data-waiting={waiting || undefined} aria-hidden>
-          {(waiting ? '00' : String(number)).split('').map((d, i, all) => (
-            <Digit key={all.length - i} value={Number(d)} />
-          ))}
+        <div className={s.pulsePair} style={{ '--digits': digits } as CSSProperties} aria-hidden>
+          <div>
+            <Digits text={shown} waiting={waiting} />
+            <p className={s.pulseWhat}>{waiting ? 'Counting campaigns' : what}</p>
+          </div>
+          {(waiting || members > 0) && (
+            <div>
+              <Digits text={waiting ? '000' : String(members)} waiting={waiting} />
+              <p className={s.pulseWhat}>{waiting ? 'and members' : members === 1 ? 'member' : 'members'}</p>
+            </div>
+          )}
         </div>
-        <p className={s.pulseWhat} aria-hidden>
-          {waiting ? 'Counting open campaigns' : what}
-        </p>
         <Link
           href="/campaigns"
           className={s.textLink}
@@ -145,7 +165,7 @@ export default function LiveStats() {
             if (cause) applyFilters({ needTypes: cause.types })
           }}
         >
-          {cause ? `See ${cause.name.toLowerCase()} campaigns` : 'See every campaign'} <ArrowRight size={18} aria-hidden />
+          {cause ? `See ${cause.noun} campaigns` : 'See every campaign'} <ArrowRight size={18} aria-hidden />
         </Link>
       </div>
 
@@ -161,7 +181,7 @@ export default function LiveStats() {
         >
           <ul className={s.tower} style={{ '--mid': (beams - 1) / 2 } as CSSProperties} aria-label="Campaigns by cause">
             {waiting
-              ? Array.from({ length: GHOSTS }, (_, i) => (
+              ? Array.from({ length: BEAMS }, (_, i) => (
                   <li key={i} className={s.beam} data-ghost style={{ '--i': i } as CSSProperties} aria-hidden>
                     <span />
                     <i />

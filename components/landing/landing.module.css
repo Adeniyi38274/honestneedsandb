@@ -101,7 +101,11 @@
 
 /* Hero numbers: rolling digits beside a tower of causes */
 .pulse { max-width: 1336px; margin: 0 auto; padding: 16px var(--pad) 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 24px 72px; }
-.digits { display: flex; height: 0.96em; font-family: var(--display); font-weight: 700; font-size: clamp(150px, 17vw, 250px); line-height: 0.96; letter-spacing: -0.05em; color: var(--green); }
+.digits { display: flex; height: 0.96em; font-family: var(--display); font-weight: 700; font-size: min(190px, (100cqi - var(--apart)) / (var(--digits) * 0.62)); line-height: 0.96; letter-spacing: -0.05em; color: var(--green); }
+.pulse > :first-child { container-type: inline-size; }
+.pulsePair { --apart: 48px; display: flex; gap: var(--apart); }
+.pulsePair > :last-child:not(:first-child) .digits:not([data-waiting]) { color: var(--ink); }
+.pulsePair .digits { margin-left: -0.05em; }
 .digit { position: relative; width: 0.62em; height: 0.96em; overflow: hidden; perspective: 3.4em; }
 .digit > span { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(-1.48em) rotateX(calc(var(--v) * 36deg)); transition: transform 1.3s var(--ease); }
 .digit i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; backface-visibility: hidden; transform: rotateX(calc(var(--n) * -36deg)) translateZ(1.48em); }
@@ -109,7 +113,7 @@
 .digits[data-waiting] .digit > span { animation: roll 2.4s linear infinite; }
 .digits[data-waiting] .digit:last-child > span { animation-duration: 1.1s; }
 @keyframes roll { from { transform: translateZ(-1.48em) rotateX(0); } to { transform: translateZ(-1.48em) rotateX(360deg); } }
-.pulseWhat { margin: 14px 0 6px; font-family: var(--display); font-weight: 600; font-size: clamp(24px, 2.4vw, 34px); line-height: 1.12; letter-spacing: -0.025em; }
+.pulseWhat { margin: 14px 0 6px; font-family: var(--display); font-weight: 600; font-size: clamp(20px, 1.9vw, 27px); line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
 .pulse .textLink { gap: 8px; }
 .towerStage { --twist: 23deg; --spin: 0deg; padding: 40px 0 44px; perspective: 1300px; cursor: grab; touch-action: pan-y; user-select: none; }
 .towerStage:active { cursor: grabbing; }
@@ -534,9 +538,9 @@
 
 
   .pulse { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 12px var(--pad) 56px; }
-  .digits { font-size: min(52vw, 230px); margin-left: -0.05em; }
-  .pulseWhat { font-size: 27px; }
-  .towerStage { margin: 0 calc(var(--pad) * -1); padding: 44px 0 52px; perspective: 1000px; }
+  .pulsePair { --apart: 28px; }
+  .pulseWhat { margin-top: 10px; font-size: 19px; }
+  .towerStage { margin: 0 calc(var(--pad) * -1); padding: 34px 0 44px; perspective: 1000px; }
   .tower { --w: min(66vw, 280px); --deep: 88px; --tall: 48px; }
   .beam > :first-child { padding: 0 16px; font-size: 17px; }
   .beam[data-on] { --out: 26px; }
