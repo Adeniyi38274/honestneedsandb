@@ -2,7 +2,7 @@
 
 import React from 'react'
 import styled from 'styled-components'
-import { COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS, TRANSITIONS } from '@/styles/tokens'
+import { COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS } from '@/styles/tokens'
 
 type BadgeVariant = 'default' | 'success' | 'error' | 'warning' | 'info'
 type BadgeSize = 'sm' | 'md' | 'lg'
@@ -12,31 +12,26 @@ interface StyledBadgeProps {
   $size?: BadgeSize
 }
 
-const variantStyles: Record<BadgeVariant, { bg: string; text: string; border: string }> = {
+const variantStyles: Record<BadgeVariant, { bg: string; text: string }> = {
   default: {
     bg: COLORS.DISABLED,
     text: COLORS.TEXT,
-    border: COLORS.BORDER,
   },
   success: {
     bg: COLORS.SUCCESS_BG,
     text: COLORS.SUCCESS_DARK,
-    border: COLORS.SUCCESS_LIGHT,
   },
   error: {
     bg: COLORS.ERROR_BG,
     text: COLORS.ERROR_DARK,
-    border: COLORS.ERROR_LIGHT,
   },
   warning: {
     bg: COLORS.WARNING_BG,
     text: COLORS.WARNING_DARK,
-    border: COLORS.WARNING_LIGHT,
   },
   info: {
     bg: COLORS.INFO_BG,
     text: COLORS.INFO_DARK,
-    border: COLORS.INFO_LIGHT,
   },
 }
 
@@ -65,7 +60,6 @@ const StyledBadge = styled.span<StyledBadgeProps>`
     return `
       background-color: ${style?.bg || COLORS.DISABLED};
       color: ${style?.text || COLORS.TEXT};
-      border: 1px solid ${style?.border || COLORS.BORDER};
     `
   }}
   ${props => {
@@ -76,14 +70,9 @@ const StyledBadge = styled.span<StyledBadgeProps>`
       font-size: ${style?.fontSize || TYPOGRAPHY.SIZE_SM};
     `
   }}
-  border-radius: ${BORDER_RADIUS.FULL};
+  border-radius: ${BORDER_RADIUS.MD};
   font-weight: ${TYPOGRAPHY.WEIGHT_SEMIBOLD};
-  transition: all ${TRANSITIONS.BASE};
   width: fit-content;
-
-  &:hover {
-    opacity: 0.8;
-  }
 `
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {

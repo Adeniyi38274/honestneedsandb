@@ -1,626 +1,279 @@
 'use client'
 
-/**
- * IdentityVerificationWizard (ID+)
- *
- * Multi-step government-ID + selfie verification (CP-11 / SE-06). Steps:
- *   Tier â†’ Document type â†’ Document upload(s) â†’ Selfie â†’ Review & submit
- *
- * Assets are uploaded one at a time via useUploadIdentityAsset (returns
- * { url, public_id }); the final submission posts the refs via useSubmitIdentity.
- * Guards short-circuit when the user is already verified or has a pending review.
- *
- * Trust note: documents are stored privately, encrypted at rest, and purged
- * 90 days after approval (enforced server-side).
- */
-
-import React, { useState } from 'react'
-import styled from 'styled-components'
-import { AnimatePresence, motion } from 'framer-motion'
-import { useRouter } from 'next/navigation'
-import { toast } from 'react-toastify'
-import {
-  ShieldCheck, CreditCard, Camera, CheckCircle2, Check, X, Loader2,
-  ArrowRight, ArrowLeft, UploadCloud, Lock, Clock, BadgeCheck, IdCard,
-} from 'lucide-react'
-import { honestNeed } from '@/features/profile/theme'
-import {
-  useVerificationStatus, useUploadIdentityAsset, useSubmitIdentity,
-} from '@/api/hooks/useVerification'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { Camera, Check, FileImage, IdCard, Loader2, Lock, Trash2, UserRound } from 'lucide-react'
+import { useSubmitIdentity, useUploadIdentityAsset, useVerificationStatus } from '@/api/hooks/useVerification'
+import s from '@/components/account/account.module.css'
+import StatePage, { PageLoader } from '@/components/StatePage'
+import { Button } from '@/components/ui/Button'
+import { photoProblem } from '@/lib/images'
 import type { DocumentType, IdentityAssetRef } from '@/types/profile'
-import { DashboardSkeleton } from './shared'
 
 type Tier = 'basic' | 'premium'
-type StepKey = 'tier' | 'document_type' | 'document' | 'selfie' | 'review'
+type Shot = 'front' | 'back' | 'selfie'
+type Step = 'kind' | 'photos' | 'selfie' | 'check'
 
-const TIERS: { key: Tier; price: string; name: string; perks: string[]; recommended?: boolean }[] = [
-  {
-    key: 'basic', price: '$9.99', name: 'ID+ Verified',
-    perks: ['Government ID + selfie match', 'Automated review in ~24h', 'Blue verified badge', '2Ã— donor trust'],
-    recommended: true,
-  },
-  {
-    key: 'premium', price: '$99', name: 'ID+ Premium',
-    perks: ['Everything in Basic', 'Manual staff review', 'Address + social cross-check', 'Gold badge + higher placement'],
-  },
+const TIERS: { key: Tier; name: string; price: string; note: string }[] = [
+  { key: 'basic', name: 'ID+', price: '$9.99', note: 'We match your photo to your government ID.' },
+  { key: 'premium', name: 'ID+ Premium', price: '$99', note: 'Our staff also check your address and social accounts by hand.' },
+]
+const DOCS: { key: DocumentType; label: string; back: boolean }[] = [
+  { key: 'drivers_license', label: 'Driver’s license', back: true },
+  { key: 'state_id', label: 'State ID', back: true },
+  { key: 'passport', label: 'Passport', back: false },
+]
+const STEPS: { key: Step; short: string; title: string; lead: string }[] = [
+  { key: 'kind', short: 'Your ID', title: 'Verify your identity', lead: 'It takes a few minutes. Have your ID ready.' },
+  { key: 'photos', short: 'Photos', title: 'Photograph your ID', lead: 'Lay it flat in good light, with all four corners showing.' },
+  { key: 'selfie', short: 'Your face', title: 'Now a photo of you', lead: 'Face the camera, without sunglasses or a hat.' },
+  { key: 'check', short: 'Send', title: 'Check and send', lead: 'Make sure every word on your ID can be read.' },
 ]
 
-const DOC_TYPES: { key: DocumentType; label: string; needsBack: boolean }[] = [
-  { key: 'drivers_license', label: "Driver's License", needsBack: true },
-  { key: 'state_id', label: 'State ID', needsBack: true },
-  { key: 'passport', label: 'Passport', needsBack: false },
-]
-
-export function IdentityVerificationWizard() {
-  const router = useRouter()
+export default function IdentityVerificationWizard() {
   const status = useVerificationStatus()
-  const uploadAsset = useUploadIdentityAsset()
+  const [sent, setSent] = useState(false)
+  const back = (
+    <Button as="link" href="/profile?tab=verification" size="lg">
+      Back to your profile
+    </Button>
+  )
+
+  if (status.isPending) return <PageLoader label="Checking your account" />
+  if (status.isError)
+    return (
+      <StatePage sign="…" title="We couldn’t check your account" actions={<Button size="lg" isLoading={status.isFetching} onClick={() => status.refetch()}>Try again</Button>}>
+        We need to know whether you’re already verified before you start.
+      </StatePage>
+    )
+  if (status.data?.badges.identity_verified)
+    return (
+      <StatePage sign={<Check size={64} strokeWidth={3} />} title="Your identity is verified" actions={back}>
+        There’s nothing more to do.
+      </StatePage>
+    )
+  if (sent || status.data?.latest_submission?.status === 'pending')
+    return (
+      <StatePage sign={<IdCard size={64} />} title="We’re checking your ID" actions={back}>
+        We’ll send you a notice when it’s done. You can carry on using Honest Need until then.
+      </StatePage>
+    )
+  return <Wizard onSent={() => setSent(true)} />
+}
+
+function Wizard({ onSent }: { onSent: () => void }) {
+  const upload = useUploadIdentityAsset()
   const submit = useSubmitIdentity()
-
-  const [stepIdx, setStepIdx] = useState(0)
+  const [at, setAt] = useState(0)
   const [tier, setTier] = useState<Tier>('basic')
-  const [docType, setDocType] = useState<DocumentType | null>(null)
-  const [front, setFront] = useState<IdentityAssetRef | null>(null)
-  const [back, setBack] = useState<IdentityAssetRef | null>(null)
-  const [selfie, setSelfie] = useState<IdentityAssetRef | null>(null)
-  const [submitted, setSubmitted] = useState(false)
+  const [kind, setKind] = useState<DocumentType>('drivers_license')
+  const [shots, setShots] = useState<Partial<Record<Shot, IdentityAssetRef & { local: string }>>>({})
+  const [busy, setBusy] = useState<Shot | null>(null)
+  const [error, setError] = useState('')
+  const title = useRef<HTMLHeadingElement>(null)
+  const step = STEPS[at]
+  const doc = DOCS.find((d) => d.key === kind)!
+  const plan = TIERS.find((t) => t.key === tier)!
 
-  const needsBack = DOC_TYPES.find((d) => d.key === docType)?.needsBack ?? false
-  const STEPS: StepKey[] = ['tier', 'document_type', 'document', 'selfie', 'review']
-  const step = STEPS[stepIdx]
+  // Copies of an ID shouldn't outlive this page.
+  const made = useRef<string[]>([])
+  useEffect(() => {
+    const urls = made.current
+    return () => urls.forEach((u) => URL.revokeObjectURL(u))
+  }, [])
 
-  if (status.isLoading) return <Page><DashboardSkeleton /></Page>
-
-  // â”€â”€ Guards: already verified or pending â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const badges = status.data?.badges
-  const latest = status.data?.latest_submission
-  if (!submitted && badges?.identity_verified) {
-    return (
-      <Page>
-        <ResultCard
-          emoji="âœ…"
-          tint={honestNeed.colors.success}
-          title="You're ID+ verified"
-          copy={`Your identity is verified${status.data?.identity_tier === 'premium' ? ' (Premium)' : ''}. Supporters can give with full confidence.`}
-          cta={<PrimaryBtn onClick={() => router.push('/profile?tab=verification')}>Back to profile <ArrowRight size={16} /></PrimaryBtn>}
-        />
-      </Page>
-    )
-  }
-  if (!submitted && latest?.status === 'pending') {
-    return (
-      <Page>
-        <ResultCard
-          emoji="â³"
-          tint={honestNeed.colors.accentDark}
-          icon={<Clock size={40} color={honestNeed.colors.accentDark} />}
-          title="Verification in review"
-          copy="We've received your documents. Most reviews complete within 24 hours â€” we'll notify you as soon as it's done."
-          cta={<PrimaryBtn onClick={() => router.push('/profile?tab=verification')}>Back to profile <ArrowRight size={16} /></PrimaryBtn>}
-        />
-      </Page>
-    )
+  const go = (to: number) => {
+    setError('')
+    setAt(to)
+    window.scrollTo({ top: 0 })
+    requestAnimationFrame(() => title.current?.focus({ preventScroll: true }))
   }
 
-  // â”€â”€ Uploads â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  async function handleUpload(
-    e: React.ChangeEvent<HTMLInputElement>,
-    setter: (r: IdentityAssetRef) => void
-  ) {
+  const pick = (shot: Shot) => async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
+    const problem = photoProblem(file)
+    setError(problem ?? '')
+    if (problem) return
+    setBusy(shot)
     try {
-      const ref = await uploadAsset.mutateAsync(file)
-      setter(ref)
-      toast.success('Uploaded')
+      const ref = await upload.mutateAsync(file)
+      const local = URL.createObjectURL(file)
+      made.current.push(local)
+      setShots((all) => ({ ...all, [shot]: { ...ref, local } }))
     } catch {
-      /* interceptor handles toast */
+      setError('That photo didn’t upload. Try again.')
+    } finally {
+      setBusy(null)
     }
   }
 
-  function canAdvance(): boolean {
-    if (step === 'document_type') return !!docType
-    if (step === 'document') return !!front && (!needsBack || !!back)
-    if (step === 'selfie') return !!selfie
-    return true
-  }
-
-  function next() {
-    if (!canAdvance()) return
-    setStepIdx((i) => Math.min(i + 1, STEPS.length - 1))
-  }
-  function back_() {
-    setStepIdx((i) => Math.max(i - 1, 0))
-  }
-
-  async function handleSubmit() {
-    if (!docType || !front || !selfie) return
+  const next = async () => {
+    if (step.key === 'photos' && !shots.front) return setError(`Add a photo of ${doc.back ? 'the front of ' : ''}your ID`)
+    if (step.key === 'photos' && doc.back && !shots.back) return setError('Add a photo of the back too')
+    if (step.key === 'selfie' && !shots.selfie) return setError('Add a photo of your face')
+    if (step.key !== 'check') return go(at + 1)
+    const { front, back, selfie } = shots
+    if (!front || !selfie) return
+    const ref = ({ url, public_id }: IdentityAssetRef) => ({ url, public_id })
     try {
-      await submit.mutateAsync({
-        tier,
-        document_type: docType,
-        front,
-        back: needsBack ? back ?? undefined : undefined,
-        selfie,
-      })
-      setSubmitted(true)
+      await submit.mutateAsync({ tier, document_type: kind, front: ref(front), back: doc.back && back ? ref(back) : undefined, selfie: ref(selfie) })
+      onSent()
     } catch {
-      /* interceptor handles toast */
+      setError('We couldn’t send that. Your photos are still here, so try again.')
     }
   }
 
-  if (submitted) {
-    return (
-      <Page>
-        <ResultCard
-          emoji="ðŸŽ‰"
-          tint={honestNeed.colors.success}
-          icon={<BadgeCheck size={40} color={honestNeed.colors.success} />}
-          title="Submitted for review"
-          copy="Thanks! Your identity verification is now in our queue. You'll earn the ID+ badge and bonus XP once approved (usually within 24 hours)."
-          cta={<PrimaryBtn onClick={() => router.push('/profile?tab=verification')}>Back to profile <ArrowRight size={16} /></PrimaryBtn>}
-        />
-      </Page>
-    )
-  }
-
-  const progressPct = Math.round(((stepIdx + 1) / STEPS.length) * 100)
+  const drop = (shot: Shot, label: string) => (
+    <label className={s.drop} data-done={shots[shot] ? '' : undefined}>
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture={shot === 'selfie' ? 'user' : undefined} disabled={!!busy} onChange={pick(shot)} />
+      {busy === shot ? <Loader2 size={34} className={s.spin} aria-hidden /> : shots[shot] ? <Check size={34} strokeWidth={3} aria-hidden /> : shot === 'selfie' ? <Camera size={34} aria-hidden /> : <FileImage size={34} aria-hidden />}
+      {label}
+      <small>{busy === shot ? 'Uploading' : shots[shot] ? 'Added. Choose again to replace it' : 'JPG, PNG, WebP or HEIC, up to 10 MB'}</small>
+    </label>
+  )
 
   return (
-    <Page>
-      <Card>
-        <RainbowEdge />
-        <Body>
-          <TitleRow>
-            <ShieldCheck size={22} color={honestNeed.colors.primary} />
-            <div>
-              <Heading>ID+ Verification</Heading>
-              <Sub>Build the highest level of trust on HonestNeed.</Sub>
-            </div>
-          </TitleRow>
+    <div className={s.page} data-quiet="">
+      <div className={`${s.wrap} ${s.guide}`}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            void next()
+          }}
+        >
+          <ol className={s.progress}>
+            {STEPS.map((x, i) => (
+              <li key={x.key} data-done={i < at || undefined} aria-current={i === at ? 'step' : undefined}>
+                {x.short}
+              </li>
+            ))}
+          </ol>
 
-          <ProgressTrack><ProgressFill style={{ width: `${progressPct}%` }} /></ProgressTrack>
+          <div key={step.key} className={s.step}>
+            <h1 ref={title} tabIndex={-1}>
+              {step.title}
+            </h1>
+            <p className={s.lead}>{step.lead}</p>
 
-          <AnimatePresence mode="wait">
-            <StepBody key={step} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.2 }}>
-              {step === 'tier' && (
-                <TierGrid>
+            {step.key === 'kind' && (
+              <>
+                <fieldset className={s.choices} style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend className="sr-only">Which ID will you use?</legend>
+                  {DOCS.map((d) => (
+                    <label key={d.key} className={s.choice}>
+                      <span>
+                        {d.label}
+                        <small>{d.back ? 'Front and back' : 'The page with your photo'}</small>
+                      </span>
+                      <input type="radio" name="kind" checked={kind === d.key} onChange={() => setKind(d.key)} />
+                    </label>
+                  ))}
+                </fieldset>
+                <h2 style={{ marginTop: 20 }}>Which check?</h2>
+                <fieldset className={s.choices} style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend className="sr-only">Which check would you like?</legend>
                   {TIERS.map((t) => (
-                    <TierCard key={t.key} type="button" $active={tier === t.key} onClick={() => setTier(t.key)}>
-                      {t.recommended && <RecBadge>Recommended</RecBadge>}
-                      <TierName>{t.name}</TierName>
-                      <TierPrice>{t.price}<small>one-time</small></TierPrice>
-                      <Perks>
-                        {t.perks.map((p) => (
-                          <Perk key={p}><Check size={14} color={honestNeed.colors.success} /> {p}</Perk>
-                        ))}
-                      </Perks>
-                      <Radio $active={tier === t.key}>{tier === t.key && <Check size={13} strokeWidth={3} />}</Radio>
-                    </TierCard>
+                    <label key={t.key} className={s.choice}>
+                      <span>
+                        {t.name}, {t.price} once
+                        <small>{t.note}</small>
+                      </span>
+                      <input type="radio" name="tier" checked={tier === t.key} onChange={() => setTier(t.key)} />
+                    </label>
                   ))}
-                </TierGrid>
-              )}
-
-              {step === 'document_type' && (
-                <DocList>
-                  <StepHint>Which document will you use?</StepHint>
-                  {DOC_TYPES.map((d) => (
-                    <DocOption key={d.key} type="button" $active={docType === d.key} onClick={() => setDocType(d.key)}>
-                      <IdCard size={20} color={docType === d.key ? honestNeed.colors.primary : honestNeed.colors.muted} />
-                      <span>{d.label}</span>
-                      <Radio $active={docType === d.key}>{docType === d.key && <Check size={13} strokeWidth={3} />}</Radio>
-                    </DocOption>
-                  ))}
-                </DocList>
-              )}
-
-              {step === 'document' && (
-                <Uploads>
-                  <StepHint>Upload a clear photo of your {DOC_TYPES.find((d) => d.key === docType)?.label}.</StepHint>
-                  <UploadTile label="Front of document" asset={front} loading={uploadAsset.isPending} onSelect={(e) => handleUpload(e, setFront)} />
-                  {needsBack && (
-                    <UploadTile label="Back of document" asset={back} loading={uploadAsset.isPending} onSelect={(e) => handleUpload(e, setBack)} />
-                  )}
-                </Uploads>
-              )}
-
-              {step === 'selfie' && (
-                <Uploads>
-                  <StepHint>Take a selfie so we can match it to your ID.</StepHint>
-                  <UploadTile label="Your selfie" asset={selfie} loading={uploadAsset.isPending} capture onSelect={(e) => handleUpload(e, setSelfie)} icon={<Camera size={22} />} />
-                </Uploads>
-              )}
-
-              {step === 'review' && (
-                <Review>
-                  <ReviewRow><span>Tier</span><strong>{TIERS.find((t) => t.key === tier)?.name} Â· {TIERS.find((t) => t.key === tier)?.price}</strong></ReviewRow>
-                  <ReviewRow><span>Document</span><strong>{DOC_TYPES.find((d) => d.key === docType)?.label}</strong></ReviewRow>
-                  <ReviewRow><span>Document image</span>{front ? <Ok><Check size={14} /> Ready</Ok> : <Missing>Missing</Missing>}</ReviewRow>
-                  {needsBack && <ReviewRow><span>Document back</span>{back ? <Ok><Check size={14} /> Ready</Ok> : <Missing>Missing</Missing>}</ReviewRow>}
-                  <ReviewRow><span>Selfie</span>{selfie ? <Ok><Check size={14} /> Ready</Ok> : <Missing>Missing</Missing>}</ReviewRow>
-                  <Privacy><Lock size={14} /> Your documents are encrypted and automatically deleted 90 days after approval.</Privacy>
-                </Review>
-              )}
-            </StepBody>
-          </AnimatePresence>
-
-          <Footer>
-            {stepIdx > 0 ? (
-              <BackBtn type="button" onClick={back_}><ArrowLeft size={16} /> Back</BackBtn>
-            ) : (
-              <SkipBtn type="button" onClick={() => router.push('/profile?tab=verification')}>Cancel</SkipBtn>
+                </fieldset>
+                <p className={s.soft}>You won’t be charged on this page.</p>
+              </>
             )}
-            {step === 'review' ? (
-              <PrimaryBtn onClick={handleSubmit} disabled={submit.isPending || !front || !selfie}>
-                {submit.isPending ? 'Submittingâ€¦' : 'Submit for review'} <CheckCircle2 size={16} />
-              </PrimaryBtn>
-            ) : (
-              <PrimaryBtn onClick={next} disabled={!canAdvance() || uploadAsset.isPending}>
-                Continue <ArrowRight size={16} />
-              </PrimaryBtn>
+
+            {step.key === 'photos' && (
+              <>
+                {drop('front', doc.back ? 'Front of your ID' : 'Photo page of your passport')}
+                {doc.back && drop('back', 'Back of your ID')}
+              </>
             )}
-          </Footer>
-        </Body>
-      </Card>
-    </Page>
+            {step.key === 'selfie' && drop('selfie', 'Take or choose a photo')}
+            {step.key === 'check' && (
+              <ul className={s.rows} style={{ marginTop: 0 }}>
+                {[
+                  ['ID', doc.label, 0],
+                  ['Photos of it', doc.back ? 'Front and back added' : 'Added', 1],
+                  ['Photo of you', 'Added', 2],
+                  ['Check', `${plan.name}, ${plan.price}`, 0],
+                ].map(([label, value, to]) => (
+                  <li key={label} className={s.row}>
+                    <span>
+                      {value}
+                      <small>{label}</small>
+                    </span>
+                    <Button type="button" variant="ghost" onClick={() => go(to as number)} aria-label={`Change: ${label}`}>
+                      Change
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {error && (
+              <p className={s.problem} role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <div className={s.actions}>
+            {at > 0 ? (
+              <Button type="button" variant="secondary" size="xl" onClick={() => go(at - 1)}>
+                Back
+              </Button>
+            ) : (
+              <Button as="link" href="/profile?tab=verification" variant="secondary" size="xl">
+                Cancel
+              </Button>
+            )}
+            <Button type="submit" size="xl" isLoading={submit.isPending} disabled={!!busy}>
+              {step.key === 'check' ? 'Send for checking' : 'Continue'}
+            </Button>
+          </div>
+        </form>
+
+        <aside className={s.side}>
+          {/* Shows the front, then turns for the back as each photo is added */}
+          <div className={s.idcard} data-back={step.key === 'photos' && doc.back && shots.front ? '' : undefined} aria-hidden="true">
+            <div>
+              <section>
+                <div className={s.idface}>
+                  <UserRound size={54} />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a local preview */}
+                  {shots.selfie && <img src={shots.selfie.local} alt="" />}
+                </div>
+                <div className={s.idlines}>
+                  {doc.label}
+                  <i />
+                  <i />
+                  <i />
+                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a local preview */}
+                {shots.front && step.key !== 'selfie' && step.key !== 'kind' && <img src={shots.front.local} alt="" />}
+              </section>
+              <section>
+                <div className={s.strip} />
+                {/* eslint-disable-next-line @next/next/no-img-element -- a local preview */}
+                {shots.back && <img src={shots.back.local} alt="" />}
+              </section>
+            </div>
+          </div>
+          <ul className={s.notes}>
+            <li>
+              <Lock size={20} aria-hidden /> Only the staff who check it can see your ID.
+            </li>
+            <li>
+              <Trash2 size={20} aria-hidden /> Your photos are deleted 90 days after we’ve checked them.
+            </li>
+          </ul>
+        </aside>
+      </div>
+    </div>
   )
 }
-
-// â”€â”€ Upload tile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-function UploadTile({
-  label, asset, loading, capture, icon, onSelect,
-}: {
-  label: string
-  asset: IdentityAssetRef | null
-  loading: boolean
-  capture?: boolean
-  icon?: React.ReactNode
-  onSelect: (e: React.ChangeEvent<HTMLInputElement>) => void
-}) {
-  return (
-    <Tile as="label" $done={!!asset}>
-      <input type="file" accept="image/*" hidden onChange={onSelect} {...(capture ? { capture: 'user' as const } : {})} />
-      {asset ? (
-        <TilePreview>
-          <img src={asset.url} alt={label} />
-          <TileBadge><Check size={14} strokeWidth={3} /></TileBadge>
-        </TilePreview>
-      ) : (
-        <TileEmpty>
-          {loading ? <Loader2 size={22} className="spin" /> : icon ?? <UploadCloud size={22} />}
-        </TileEmpty>
-      )}
-      <TileLabel>{label}{asset ? ' Â· uploaded' : ''}</TileLabel>
-    </Tile>
-  )
-}
-
-// â”€â”€ Result card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-function ResultCard({
-  emoji, title, copy, cta, tint, icon,
-}: {
-  emoji: string; title: string; copy: string; cta: React.ReactNode; tint: string; icon?: React.ReactNode
-}) {
-  return (
-    <Card>
-      <RainbowEdge />
-      <ResultBody>
-        <ResultIcon style={{ background: `${tint}1A` }}>{icon ?? <span style={{ fontSize: 36 }}>{emoji}</span>}</ResultIcon>
-        <ResultTitle>{title}</ResultTitle>
-        <ResultCopy>{copy}</ResultCopy>
-        {cta}
-      </ResultBody>
-    </Card>
-  )
-}
-
-// â”€â”€ styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const Page = styled.div`
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 28px 16px 64px;
-`
-const Card = styled.div`
-  background: ${honestNeed.colors.surface};
-  border: 1px solid ${honestNeed.colors.border};
-  border-radius: 20px;
-  overflow: hidden;
-  box-shadow: 0 8px 30px rgba(16, 36, 58, 0.08);
-`
-const RainbowEdge = styled.div`
-  height: 6px;
-  background: ${honestNeed.gradients.rainbow};
-`
-const Body = styled.div`
-  padding: 24px;
-`
-const TitleRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-`
-const Heading = styled.h1`
-  margin: 0;
-  font-size: 1.4rem;
-  font-weight: 800;
-  color: ${honestNeed.colors.text};
-`
-const Sub = styled.p`
-  margin: 2px 0 0;
-  font-size: 0.88rem;
-  color: ${honestNeed.colors.mutedText};
-`
-const ProgressTrack = styled.div`
-  height: 6px;
-  border-radius: 999px;
-  background: ${honestNeed.colors.disabled};
-  overflow: hidden;
-  margin-bottom: 22px;
-`
-const ProgressFill = styled.div`
-  height: 100%;
-  border-radius: 999px;
-  background: ${honestNeed.gradients.sky};
-  transition: width 300ms ease;
-`
-const StepBody = styled(motion.div)`
-  min-height: 240px;
-`
-const StepHint = styled.p`
-  margin: 0 0 14px;
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: ${honestNeed.colors.text};
-`
-const TierGrid = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  @media (max-width: 520px) { grid-template-columns: 1fr; }
-`
-const TierCard = styled.button<{ $active: boolean }>`
-  position: relative;
-  text-align: left;
-  padding: 18px;
-  border-radius: 16px;
-  cursor: pointer;
-  background: ${({ $active }) => ($active ? honestNeed.colors.primaryBg : honestNeed.colors.surface)};
-  border: 2px solid ${({ $active }) => ($active ? honestNeed.colors.primary : honestNeed.colors.border)};
-  transition: all 150ms ease;
-`
-const RecBadge = styled.span`
-  position: absolute;
-  top: -10px;
-  left: 16px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #fff;
-  background: ${honestNeed.colors.secondary};
-  padding: 3px 8px;
-  border-radius: 999px;
-`
-const TierName = styled.div`
-  font-size: 1rem;
-  font-weight: 800;
-  color: ${honestNeed.colors.text};
-`
-const TierPrice = styled.div`
-  font-size: 1.6rem;
-  font-weight: 800;
-  color: ${honestNeed.colors.primary};
-  margin: 4px 0 12px;
-  small { font-size: 0.7rem; font-weight: 600; color: ${honestNeed.colors.muted}; margin-left: 5px; }
-`
-const Perks = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-`
-const Perk = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.82rem;
-  color: ${honestNeed.colors.mutedText};
-`
-const Radio = styled.span<{ $active: boolean }>`
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  background: ${({ $active }) => ($active ? honestNeed.colors.primary : 'transparent')};
-  border: 2px solid ${({ $active }) => ($active ? honestNeed.colors.primary : honestNeed.colors.divider)};
-`
-const DocList = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-`
-const DocOption = styled.button<{ $active: boolean }>`
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
-  cursor: pointer;
-  text-align: left;
-  background: ${({ $active }) => ($active ? honestNeed.colors.primaryBg : honestNeed.colors.surface)};
-  border: 2px solid ${({ $active }) => ($active ? honestNeed.colors.primary : honestNeed.colors.border)};
-  span { flex: 1; font-size: 0.92rem; font-weight: 600; color: ${honestNeed.colors.text}; }
-  ${Radio} { position: static; }
-`
-const Uploads = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-`
-const Tile = styled.div<{ $done: boolean }>`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 22px;
-  border-radius: 14px;
-  cursor: pointer;
-  border: 2px dashed ${({ $done }) => ($done ? honestNeed.colors.success : honestNeed.colors.divider)};
-  background: ${({ $done }) => ($done ? honestNeed.colors.successBg : honestNeed.colors.surfaceAlt)};
-  transition: all 150ms ease;
-  &:hover { border-color: ${honestNeed.colors.primary}; }
-  .spin { animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-`
-const TileEmpty = styled.div`
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: ${honestNeed.colors.primary};
-  background: ${honestNeed.colors.primaryBg};
-`
-const TilePreview = styled.div`
-  position: relative;
-  img { width: 120px; height: 78px; object-fit: cover; border-radius: 10px; }
-`
-const TileBadge = styled.span`
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: ${honestNeed.colors.success};
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid ${honestNeed.colors.surface};
-`
-const TileLabel = styled.span`
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: ${honestNeed.colors.text};
-`
-const Review = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-`
-const ReviewRow = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 4px;
-  border-bottom: 1px solid ${honestNeed.colors.border};
-  font-size: 0.88rem;
-  color: ${honestNeed.colors.mutedText};
-  strong { color: ${honestNeed.colors.text}; font-weight: 700; }
-`
-const Ok = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 700;
-  color: ${honestNeed.colors.success};
-`
-const Missing = styled.span`
-  font-weight: 700;
-  color: ${honestNeed.colors.error};
-`
-const Privacy = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: ${honestNeed.colors.infoBg};
-  color: ${honestNeed.colors.infoDark};
-  font-size: 0.8rem;
-`
-const Footer = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 24px;
-`
-const PrimaryBtn = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 11px 22px;
-  border-radius: 999px;
-  border: none;
-  background: ${honestNeed.gradients.sky};
-  color: #fff;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 150ms ease, box-shadow 150ms ease;
-  &:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(28,155,216,0.3); }
-  &:disabled { opacity: 0.55; cursor: not-allowed; }
-`
-const BackBtn = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 11px 18px;
-  border-radius: 999px;
-  border: 1px solid ${honestNeed.colors.border};
-  background: ${honestNeed.colors.surface};
-  color: ${honestNeed.colors.mutedText};
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-`
-const SkipBtn = styled.button`
-  padding: 11px 4px;
-  border: none;
-  background: none;
-  color: ${honestNeed.colors.muted};
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-  &:hover { color: ${honestNeed.colors.text}; }
-`
-const ResultBody = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 10px;
-  padding: 40px 24px;
-`
-const ResultIcon = styled.div`
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-`
-const ResultTitle = styled.h2`
-  margin: 6px 0 0;
-  font-size: 1.3rem;
-  font-weight: 800;
-  color: ${honestNeed.colors.text};
-`
-const ResultCopy = styled.p`
-  margin: 0 0 12px;
-  font-size: 0.9rem;
-  color: ${honestNeed.colors.mutedText};
-  max-width: 380px;
-`
-
-export default IdentityVerificationWizard

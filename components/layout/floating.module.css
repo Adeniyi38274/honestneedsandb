@@ -1,0 +1,26 @@
+/* The two round buttons at the bottom right: assistant and music. */
+.round { position: fixed; bottom: 24px; z-index: 940; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 16px; background: var(--color-text); color: #fff; box-shadow: 0 16px 22px -10px rgba(21, 32, 26, 0.55); cursor: pointer; transition: transform 0.25s var(--ease-out), background-color 0.2s, bottom 0.35s var(--ease-out); }
+.round:hover { transform: translateY(-3px); }
+.round:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+.music { right: 24px; }
+.music[data-playing='true'] { background: var(--color-primary); }
+.assistant { right: 88px; background: var(--color-accent); color: var(--color-text); }
+
+@media (max-width: 1023px) {
+  .round { right: 12px; bottom: 12px; }
+  .assistant { bottom: 72px; }
+  /* Out of the way of the cards while scrolling down; back on the way up. */
+  .round[data-tucked='true']:not(:focus-visible) { transform: translateX(calc(100% + 28px)); }
+  :global(body:has([data-action-bar])) .music { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  :global(body:has([data-action-bar])) .assistant { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+  :global(body:has([data-bottom-nav])) .music { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  :global(body:has([data-bottom-nav])) .assistant { bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .round { transition: none; } }
+
+/* Pages marked data-quiet keep their controls on the right edge, where these
+   buttons would sit on top of them on a phone. Music that's playing can still
+   be stopped. */
+@media (max-width: 900px) {
+  :global(body:has([data-quiet])) .round:not([data-playing='true']) { display: none; }
+}

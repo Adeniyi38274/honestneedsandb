@@ -2,7 +2,6 @@
 export { CampaignMetricsCards } from './CampaignMetricsCards'
 export { ActivityFeed } from './ActivityFeed'
 export { CsvExportButton } from './CsvExportButton'
-export { AdminSweepstakesStats } from './AdminSweepstakesStats'
 
 // Analytics Components - Charts & Visualizations
 export { TimeSeriesChart } from './TimeSeriesChart'

@@ -4,7 +4,7 @@ import PolicyLayout from '@/components/layout/PolicyLayout';
 
 export default function CookiePolicy() {
   return (
-    <PolicyLayout title="Cookie Policy" lastUpdated="May 2026">
+    <PolicyLayout title="Cookie Policy" lastUpdated="December 2026">
       <h2>1. What Are Cookies</h2>
       <p>
         Cookies are small text files placed on your device by websites you visit. They are widely used to make websites work more efficiently, as well as to provide reporting information to site owners.
@@ -16,16 +16,16 @@ export default function CookiePolicy() {
           <strong>Essential Cookies:</strong> These are strictly necessary for the core functionality of Honest Need, such as user authentication, session security, and preferences setup. The site cannot function properly without these cookies.
         </li>
         <li>
-          <strong>Performance &amp; Analytics Cookies:</strong> We use analytical tools to understand how users interact with our platform, track page performance, and detect loading issues. This data is fully aggregated and anonymous.
-        </li>
-        <li>
-          <strong>Functional Cookies:</strong> These remember your selections and preferences, such as saved filters, preferred views, or whether you have acknowledged specific alerts, providing a smoother experience.
+          <strong>Preference Cookies:</strong> These remember choices such as your language. Unfinished campaigns, saved filters and similar things are kept in your own browser&apos;s storage, not in a cookie.
         </li>
       </ul>
+      <p>
+        We don&apos;t use advertising cookies or outside analytics cookies. We count things like how many times a campaign was opened ourselves.
+      </p>
 
       <h2>3. Third-Party Services</h2>
       <p>
-        Some third-party integrations we use, such as Stripe for payment processing and analytics providers, may place cookies on your browser. These third-party cookies are governed by the respective privacy policies of those providers.
+        Card payments happen on Stripe&apos;s own page, and Stripe may set its own cookies there. Videos shown from sites such as YouTube may set theirs when you play them. Those cookies follow the policies of those companies.
       </p>
 
       <h2>4. Managing and Disabling Cookies</h2>

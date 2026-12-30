@@ -1,0 +1,17 @@
+/* "Add to home screen" on the landing page, and how to do it on an iPhone. */
+.pill { position: fixed; left: 24px; bottom: 24px; z-index: 940; display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 20px; border: 0; border-radius: 14px; background: #15201a; color: #fff; font-family: var(--font-text), 'Segoe UI', sans-serif; font-size: 16px; font-weight: 600; cursor: pointer; box-shadow: 0 16px 22px -10px rgba(21, 32, 26, 0.55); transition: transform 0.25s var(--ease-out); animation: rise 0.4s var(--ease-out); }
+.pill:hover { transform: translateY(-3px); }
+.pill:focus-visible { outline: 3px solid #ffc233; outline-offset: 3px; }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+.steps { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; perspective: 900px; }
+.steps li { display: flex; align-items: center; gap: 18px; padding: 16px; border-radius: 16px; background: #f4f7f3; font-size: 18px; font-weight: 500; transform-origin: 50% 0; animation: fold 0.5s 0.15s var(--ease-out) backwards; }
+.steps li + li { animation-delay: 0.3s; }
+.steps p { margin: 0; }
+.steps span { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: #0b5e3f; color: #fff; }
+@keyframes fold { from { opacity: 0; transform: rotateX(-70deg); } }
+@media (max-width: 1023px) {
+  .pill { left: 12px; bottom: 12px; }
+  /* Out of the way while reading down the page; back on the way up. */
+  .pill[data-tucked='true']:not(:focus-visible) { transform: translateY(calc(100% + 24px)); }
+}
+@media (prefers-reduced-motion: reduce) { .pill, .steps li { animation: none; transition: none; } }

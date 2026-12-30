@@ -20,13 +20,11 @@ const CDN_BASE_URL = process.env.NEXT_PUBLIC_CDN_URL || API_BASE_URL
 export const normalizeImageUrl = (imageUrl: string | null | undefined): string | null => {
   // Handle null/undefined/empty strings
   if (!imageUrl || imageUrl.trim() === '') {
-    console.debug('[normalizeImageUrl] Image URL is empty, returning null')
     return null
   }
 
   // Already an absolute URL (http/https/data)
   if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://') || imageUrl.startsWith('data:')) {
-    console.debug('[normalizeImageUrl] Image URL is already absolute', { imageUrl })
     return imageUrl
   }
 
@@ -36,39 +34,23 @@ export const normalizeImageUrl = (imageUrl: string | null | undefined): string |
     if (imageUrl.startsWith('/uploads/')) {
       // Already has uploads prefix - use API base URL
       const normalizedUrl = `${API_BASE_URL}${imageUrl}`
-      console.debug('[normalizeImageUrl] Normalized relative uploads path', {
-        original: imageUrl,
-        normalized: normalizedUrl,
-      })
       return normalizedUrl
     }
 
     if (imageUrl.startsWith('/cdn/') || imageUrl.startsWith('/storage/') || imageUrl.startsWith('/images/')) {
       // Use CDN if available, otherwise API
       const normalizedUrl = `${CDN_BASE_URL}${imageUrl}`
-      console.debug('[normalizeImageUrl] Normalized CDN/storage path', {
-        original: imageUrl,
-        normalized: normalizedUrl,
-      })
       return normalizedUrl
     }
 
     // Generic root-relative path
     const normalizedUrl = `${API_BASE_URL}${imageUrl}`
-    console.debug('[normalizeImageUrl] Normalized root-relative path', {
-      original: imageUrl,
-      normalized: normalizedUrl,
-    })
     return normalizedUrl
   }
 
   // Relative path without leading slash (e.g., uploads/campaigns/image.jpg)
   if (!imageUrl.includes('://')) {
     const normalizedUrl = `${API_BASE_URL}/${imageUrl}`
-    console.debug('[normalizeImageUrl] Normalized relative path', {
-      original: imageUrl,
-      normalized: normalizedUrl,
-    })
     return normalizedUrl
   }
 
@@ -160,10 +142,6 @@ export const optimizeImageUrl = (
 
   // TODO: Integrate with image optimization service
   // For now, return normalized URL as-is
-  console.debug('[optimizeImageUrl] Image optimization not yet configured', {
-    imageUrl: normalized,
-    options,
-  })
 
   return normalized
 }

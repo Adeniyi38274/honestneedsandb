@@ -61,18 +61,12 @@ export function useUpgradeCampaign(campaignId: string | undefined) {
       }),
     onSuccess: (data) => {
       idempotencyKey.current = newIdempotencyKey()
-      toast.success(data?.message || 'Your campaign is now a Share Campaign.')
+      toast.success('People can now earn by sharing your campaign')
       qc.invalidateQueries({ queryKey: upgradeKeys.eligibility(campaignId ?? '') })
       qc.invalidateQueries({ queryKey: ['campaign', campaignId] })
       qc.invalidateQueries({ queryKey: ['campaigns'] })
     },
-    onError: (error: any) => {
-      // The server's message is written for the user (e.g. why a payout method
-      // is needed), so prefer it over anything generic.
-      toast.error(
-        error?.response?.data?.message || 'We could not upgrade this campaign. Please try again.'
-      )
-    },
+    // No toast on failure: the pop-up stays open and says why.
   })
 
   const errorCode = (mutation.error as any)?.response?.data?.code ?? null
@@ -140,7 +134,7 @@ export function useResolveUpgradeRequest() {
       payment_method_id?: string | null
     }) => campaignUpgradeService.approveUpgradeRequest(upgradeId, payload),
     onSuccess: (data) => {
-      toast.success(data?.message || 'Your campaign is now a Share Campaign.')
+      toast.success('People can now earn by sharing your campaign')
       invalidate()
     },
     onError: (error: any) => {
@@ -152,7 +146,7 @@ export function useResolveUpgradeRequest() {
     mutationFn: ({ upgradeId, reason }: { upgradeId: string; reason?: string }) =>
       campaignUpgradeService.rejectUpgradeRequest(upgradeId, reason),
     onSuccess: () => {
-      toast.info('Request declined.')
+      toast.success('You’ve said no to that one')
       invalidate()
     },
     onError: (error: any) => {

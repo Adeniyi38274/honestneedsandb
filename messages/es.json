@@ -27,10 +27,13 @@
     "empty": "Aún no hay campañas.",
     "goal_progress": "{raised} recaudado de {goal}",
     "explore_eyebrow": "Marcando la diferencia",
-    "explore_title": "Explorar Campañas",
-    "explore_subtitle": "Descubre iniciativas que generan un impacto real en comunidades de todo el mundo",
-    "loading": "Cargando campañas…",
-    "no_results": "No se encontraron campañas",
-    "filters": "Filtros"
+    "explore_title": "Encuentra a quién ayudar",
+    "explore_subtitle": "Da dinero, tiempo o comparte. Cada campaña la publicó alguien que pide ayuda a su comunidad.",
+    "loading": "Cargando campañas",
+    "no_results": "Todavía no hay coincidencias",
+    "filters": "Filtros",
+    "search": "Buscar campañas",
+    "sort": "Ordenar por",
+    "clear": "Borrar todo"
   }
 }

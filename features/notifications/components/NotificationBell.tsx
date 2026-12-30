@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useRef, useState, useEffect, useCallback } from 'react'
+import React, { useRef, useState, useEffect, useCallback, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import styled from 'styled-components'
 import { Bell } from 'lucide-react'
@@ -25,8 +25,8 @@ const BellButton = styled.button`
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: ${borderRadius.full};
   border: 1px solid ${colors.border};
   background: ${colors.surface};
@@ -54,9 +54,11 @@ const Badge = styled(motion.span)`
   border: 2px solid ${colors.surface};
 `
 
+const never = () => () => {}
+
 export function NotificationBell() {
   const [open, setOpen] = useState(false)
-  const [mounted, setMounted] = useState(false)
+  const mounted = useSyncExternalStore(never, () => true, () => false) // There is no <body> to draw on until the browser has the page
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -65,9 +67,6 @@ export function NotificationBell() {
   // drive the arrival UX (toast + sound + browser notification).
   useRealtimeNotifications()
   const { data: unread = 0 } = useUnreadNotificationCount()
-
-  // SSR-safe portal mount.
-  useEffect(() => setMounted(true), [])
 
   // Capture the bell's viewport position so the portaled panel can anchor to it.
   const measure = useCallback(() => {

@@ -4,8 +4,8 @@
   "description": "Help a Neighbor. Change a Life. Community crowdfunding and peer-support platform.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#10B981",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "orientation": "portrait",
   "icons": [
     {

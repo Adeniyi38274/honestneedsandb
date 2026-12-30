@@ -1,26 +1,19 @@
-import React from 'react'
-import { Metadata } from 'next'
-import styled from 'styled-components'
+import { Suspense } from 'react'
+import type { Metadata } from 'next'
+import StartCampaign from '@/components/create/StartCampaign'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
-import { CampaignWizard } from '@/components/campaign/wizard/CampaignWizard'
 
 export const metadata: Metadata = {
-  title: 'Create Campaign - HonestNeed',
-  description: 'Create a new fundraising or sharing campaign on HonestNeed',
+  title: 'Start a campaign',
+  description: 'Tell your story, set a goal and choose how people can pay you.',
 }
 
-const PageContainer = styled.div`
-  min-height: 100vh;
-  background: #f7f6f3;
-  padding: 0;
-`
-
-export default function CreateCampaignPage() {
+export default function NewCampaignPage() {
   return (
-    <ProtectedRoute allowedRoles={['creator', 'admin']}>
-      <PageContainer>
-        <CampaignWizard draftExists={true} />
-      </PageContainer>
+    <ProtectedRoute>
+      <Suspense>
+        <StartCampaign />
+      </Suspense>
     </ProtectedRoute>
   )
 }

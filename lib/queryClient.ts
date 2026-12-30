@@ -9,7 +9,9 @@ export const queryClient = new QueryClient({
       gcTime: 30 * 60 * 1000, // 30 minutes (formerly cacheTime)
     },
     mutations: {
-      retry: 1,
+      // Never repeat an action by itself. A donation, boost or message that was
+      // slow to answer may have gone through, and would then happen twice.
+      retry: false,
     },
   },
 })

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'react-toastify'
 import {
   useMessagingSocket,
@@ -79,7 +80,14 @@ function playChime(volume: number) {
   }
 }
 
+/** Things you just did yourself: the page already said so. */
+const OWN = ['donation_made']
+
+/** That conversation is on screen, so the message is already in front of you. */
+const reading = (url?: string | null) => document.visibilityState === 'visible' && !!url?.startsWith('/messages?c=') && window.location.pathname + window.location.search === url
+
 export function useRealtimeNotifications() {
+  const router = useRouter()
   // Ensure the shared socket is connected (no-op if another consumer already did).
   useMessagingSocket()
   // De-dupe rapidly repeated identical frames (e.g. reconnect replays).
@@ -88,17 +96,20 @@ export function useRealtimeNotifications() {
   useEffect(() => {
     const unsub = subscribeToNotifications((n: IncomingNotification) => {
       const prefs = readUxPrefs()
-      if (!prefs.notificationsEnabled) return
+      if (!prefs.notificationsEnabled || n.quiet || OWN.includes(n.type) || reading(n.action_url)) return
+      const go = () => {
+        if (n.action_url?.startsWith('/')) router.push(n.action_url)
+      }
 
       const key = n.id || `${n.type}-${n.created_at || ''}-${n.title}`
       if (seen.current.has(key)) return
       seen.current.add(key)
       if (seen.current.size > 200) seen.current = new Set([...seen.current].slice(-100))
 
-      const title = `${n.icon_emoji ? `${n.icon_emoji} ` : ''}${n.title}`
+      const title = n.title
 
       // 1) In-app toast
-      showToast(n)
+      showToast(n, go)
 
       // 2) Sound
       if (prefs.soundEnabled) {
@@ -113,39 +124,22 @@ export function useRealtimeNotifications() {
         browserNotificationsService.sendNotificationWithClick(
           title,
           { body: n.message, tag: key, data: { action_url: n.action_url } },
-          () => {
-            if (n.action_url && typeof window !== 'undefined') {
-              window.location.href = n.action_url
-            }
-          }
+          go
         )
       }
     })
 
     return unsub
-  }, [])
+  }, [router])
 }
 
-/** Render the toast with an action link when one is present. */
-function showToast(n: IncomingNotification) {
-  const body = `${n.icon_emoji ? `${n.icon_emoji} ` : ''}${n.title}${
-    n.message ? ` — ${n.message}` : ''
-  }`
-  const type =
-    n.color === 'danger'
-      ? 'error'
-      : n.color === 'warning'
-        ? 'warning'
-        : n.color === 'success'
-          ? 'success'
-          : 'info'
-  toast(body, {
-    type,
-    autoClose: 6000,
-    onClick: () => {
-      if (n.action_url && typeof window !== 'undefined') {
-        window.location.href = n.action_url
-      }
-    },
-  })
+const ARRIVED = 'arrived'
+
+/** One pop-up at a time: a newer notice takes the place of the last, so they never pile up on a phone. */
+function showToast(n: IncomingNotification, go: () => void) {
+  const body = [n.title, n.message].filter(Boolean).join('. ').replace(/([.!?])\. /, '$1 ')
+  const type = n.color === 'danger' ? 'error' : n.color === 'warning' ? 'warning' : n.color === 'success' ? 'success' : 'info'
+  const look = { type, autoClose: 6000, onClick: go } as const
+  if (toast.isActive(ARRIVED)) toast.update(ARRIVED, { ...look, render: body })
+  else toast(body, { ...look, toastId: ARRIVED })
 }

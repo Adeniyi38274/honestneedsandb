@@ -16,49 +16,42 @@
 
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { ArrowUpCircle } from 'lucide-react'
 import { toast } from 'react-toastify'
 
 import { tk } from '@/styles/dashboardTokens'
 import { campaignUpgradeService, type UpgradeEligibility } from '@/services/campaignUpgradeService'
 
-// Twin of ViewDetailsBtn in CampaignCard.tsx so the two buttons share edges,
-// baselines, radius, type scale, and flex sizing. Outlined-red treatment keeps
-// the "View Details" primary action primary; this one reads as the paired
-// secondary action in the same button pair, not a third-party widget.
-// Sizing (flex-basis, min-width, flex-grow) is set by the parent `Actions`
-// rule in CampaignCard.tsx so the whole row stays consistent and this button
-// participates in the share-or-stack layout automatically.
-const UpgradeBtn = styled.button`
-  height: 40px;
-  border-radius: 10px;
-  background: transparent;
-  color: ${tk.red};
-  border: 1.5px solid ${tk.red};
-  font-family: 'Syne', sans-serif;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: flex;
+// Quiet by default so it never competes with the card's own link; `outline`
+// gives it the same weight as the other actions beside a campaign.
+const UpgradeBtn = styled.button<{ $outline: boolean }>`
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  letter-spacing: 0.2px;
-  padding: 0 12px;
-  white-space: nowrap;
-  transition: background 180ms ease, color 180ms ease, transform 120ms ease, box-shadow 180ms ease;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: ${tk.blue};
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+  &:disabled { opacity: 0.6; cursor: default; }
 
-  svg { flex-shrink: 0; }
-
-  &:hover:not(:disabled) {
-    background: ${tk.red};
-    color: ${tk.white};
-    transform: scale(1.01);
-    box-shadow: 0 6px 14px -8px ${tk.red};
-  }
-  &:active:not(:disabled) { transform: scale(0.98); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+  ${(p) =>
+    p.$outline &&
+    css`
+      width: 100%;
+      min-height: 52px;
+      border-radius: 12px;
+      box-shadow: inset 0 0 0 2px ${tk.border};
+      color: ${tk.ink};
+      &:hover:not(:disabled) { text-decoration: none; box-shadow: inset 0 0 0 2px ${tk.blue}; }
+    `}
 `
 
 interface Campaign {
@@ -72,26 +65,22 @@ interface Props {
   campaign: Campaign
   viewerId?: string | null
   isAuthenticated: boolean
-  // Kept for backwards compatibility; the card-matched style is now the only
-  // treatment used in production.
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost'
+  variant?: 'link' | 'outline'
 }
 
-export default function UpgradeAnotherCampaignButton({ campaign, viewerId, isAuthenticated, variant: _variant = 'secondary' }: Props) {
+export default function UpgradeAnotherCampaignButton({ campaign, viewerId, isAuthenticated, variant = 'link' }: Props) {
   const router = useRouter()
   const [working, setWorking] = useState(false)
 
   const isOwnCampaign = !!(viewerId && campaign.creator_id && String(viewerId) === String(campaign.creator_id))
   const isAlreadyUpgraded = campaign.campaign_type === 'sharing'
 
-  // The whole affordance is suppressed when the campaign is irrelevant for
-  // sponsor-upgrade; render nothing rather than a disabled button nobody can
-  // ever use.
-  if (isAlreadyUpgraded || isOwnCampaign) return null
 
   const handleClick = useCallback(async () => {
     if (!isAuthenticated) {
-      router.push(`/login?return_to=/campaigns/${encodeURIComponent(campaign.campaign_id)}`)
+      // useLogin sends people back to this path after they sign in.
+      localStorage.setItem('redirect_after_login', `/campaigns/${campaign.campaign_id}`)
+      router.push('/login')
       return
     }
     setWorking(true)
@@ -127,14 +116,20 @@ export default function UpgradeAnotherCampaignButton({ campaign, viewerId, isAut
     }
   }, [campaign.campaign_id, isAuthenticated, router])
 
+  // The whole affordance is suppressed when the campaign is irrelevant for
+  // sponsor-upgrade; render nothing rather than a disabled button nobody can
+  // ever use.
+  if (isAlreadyUpgraded || isOwnCampaign) return null
+
   return (
     <UpgradeBtn
+      $outline={variant === 'outline'}
       type="button"
       onClick={handleClick}
       disabled={working}
-      aria-label={`Help upgrade ${campaign.campaign_id}`}
+      aria-label="Help upgrade this campaign"
     >
-      <ArrowUpCircle size={14} />
+      <ArrowUpCircle size={18} aria-hidden />
       {working ? 'Checking…' : 'Help upgrade'}
     </UpgradeBtn>
   )

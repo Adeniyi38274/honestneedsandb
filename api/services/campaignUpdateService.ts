@@ -1,5 +1,4 @@
 import { apiClient } from '@/lib/api'
-import { AxiosError } from 'axios'
 
 export interface CampaignUpdate {
   id: string
@@ -18,6 +17,20 @@ export interface CreateUpdatePayload {
   imageUrl?: string
 }
 
+// The API's own names for these
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const read = (u: any): CampaignUpdate => ({
+  id: String(u._id ?? u.id),
+  campaignId: String(u.campaign_id),
+  creatorId: String(u.creator_id ?? ''),
+  title: u.title,
+  content: u.content,
+  imageUrl: u.media_urls?.[0],
+  createdAt: u.created_at,
+  updatedAt: u.updated_at,
+})
+const write = ({ imageUrl, ...rest }: Partial<CreateUpdatePayload>) => ({ ...rest, ...(imageUrl !== undefined && { media_urls: imageUrl ? [imageUrl] : [] }) })
+
 /**
  * Campaign Update Service
  * Manages campaign progress updates and comments
@@ -28,27 +41,8 @@ export const campaignUpdateService = {
    * Get all updates for a campaign
    */
   async getCampaignUpdates(campaignId: string): Promise<CampaignUpdate[]> {
-    try {
-      const response = await apiClient.get<{
-        success: boolean
-        message: string
-        data: { updates: CampaignUpdate[]; pagination: any }
-      }>(`/campaigns/${campaignId}/updates`)
-      // Extract the updates array from the nested response structure
-      const updates = response.data?.data?.updates || []
-      console.log('✅ Campaign updates fetched:', { campaignId, count: updates.length, data: response.data })
-      return updates
-    } catch (error) {
-      const axiosError = error as AxiosError
-      // Return empty array for 404 errors (endpoint not implemented)
-      if (axiosError.response?.status === 404) {
-        console.debug(`Campaign updates endpoint not available for campaign ${campaignId}`)
-        return []
-      }
-      console.error('Failed to fetch campaign updates:', { campaignId, error: error instanceof Error ? error.message : error })
-      // Return empty array instead of throwing to prevent UI crashes
-      return []
-    }
+    const response = await apiClient.get(`/campaigns/${campaignId}/updates`, { params: { limit: 50 } })
+    return (response.data?.data?.updates ?? []).map(read)
   },
 
   /**
@@ -61,7 +55,7 @@ export const campaignUpdateService = {
         message: string
         data: CampaignUpdate
       }>(`/campaigns/${campaignId}/updates/${updateId}`)
-      return response.data?.data || {}
+      return read(response.data.data)
     } catch (error) {
       console.error('Failed to fetch campaign update:', error)
       throw error
@@ -80,8 +74,8 @@ export const campaignUpdateService = {
         success: boolean
         message: string
         data: CampaignUpdate
-      }>(`/campaigns/${campaignId}/updates`, payload)
-      return response.data?.data || {}
+      }>(`/campaigns/${campaignId}/updates`, write(payload))
+      return read(response.data.data)
     } catch (error) {
       console.error('Failed to create campaign update:', error)
       throw error
@@ -97,12 +91,12 @@ export const campaignUpdateService = {
     payload: Partial<CreateUpdatePayload>
   ): Promise<CampaignUpdate> {
     try {
-      const response = await apiClient.put<{
+      const response = await apiClient.patch<{
         success: boolean
         message: string
         data: CampaignUpdate
-      }>(`/campaigns/${campaignId}/updates/${updateId}`, payload)
-      return response.data?.data || {}
+      }>(`/campaigns/${campaignId}/updates/${updateId}`, write(payload))
+      return read(response.data.data)
     } catch (error) {
       console.error('Failed to update campaign update:', error)
       throw error

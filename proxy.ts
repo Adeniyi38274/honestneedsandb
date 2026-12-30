@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { homeRoute } from '@/lib/homeRoute'
 
 /**
  * Protected routes that require authentication
@@ -17,9 +18,10 @@ const ADMIN_ROUTES = ['/admin']
 const CREATOR_ROUTES = ['/creator']
 
 /**
- * Auth routes that redirect to dashboard if already authenticated
+ * Pages a signed-in person has no use for. The password pages are not here:
+ * they are how someone changes a password, and reset emails link to them.
  */
-const AUTH_ROUTES = ['/login', '/register', '/forgot-password', '/reset-password']
+const AUTH_ROUTES = ['/login', '/register']
 
 /**
  * Middleware to protect routes based on authentication status
@@ -30,7 +32,7 @@ export function proxy(request: NextRequest) {
   const token = request.cookies.get('auth_token')?.value || null
   const userRole = request.cookies.get('user_role')?.value || null
 
-  // For auth routes: redirect to dashboard if already authenticated.
+  // For auth routes: send people who are already signed in to their home page.
   //
   // ESCAPE HATCH (`?expired=1`): this cookie check only proves a token EXISTS,
   // not that it's valid. When the API rejects a user's tokens (rotated signing
@@ -40,7 +42,7 @@ export function proxy(request: NextRequest) {
   // stuck on a blank loading screen with no way to re-login.
   if (AUTH_ROUTES.some((route) => pathname.startsWith(route))) {
     if (token && !searchParams.has('expired')) {
-      return NextResponse.redirect(new URL('/dashboard', request.url))
+      return NextResponse.redirect(new URL(homeRoute(userRole), request.url))
     }
     return NextResponse.next()
   }
@@ -52,7 +54,7 @@ export function proxy(request: NextRequest) {
     // No token - redirect to login
     if (!token) {
       const loginUrl = new URL('/login', request.url)
-      loginUrl.searchParams.set('redirect', pathname)
+      loginUrl.searchParams.set('redirect', pathname + request.nextUrl.search)
       return NextResponse.redirect(loginUrl)
     }
 

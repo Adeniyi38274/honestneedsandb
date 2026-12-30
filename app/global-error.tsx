@@ -41,16 +41,16 @@ export default function GlobalError({
           padding: '1rem',
           fontFamily:
             'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
-          background: 'linear-gradient(to bottom right, #f8fafc, #f1f5f9)',
-          color: '#0f172a',
+          background: '#ffffff',
+          color: '#15201a',
         }}
       >
         <div style={{ maxWidth: '28rem', width: '100%', textAlign: 'center' }}>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.5rem' }}>
+          <h1 style={{ fontSize: '2.5rem', fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1.05, marginBottom: '0.5rem' }}>
             Something went wrong
           </h1>
-          <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>
-            We hit an unexpected error. Reloading usually fixes it.
+          <p style={{ color: '#5f6e65', marginBottom: '1.5rem' }}>
+            The page didn’t open properly. Trying again usually fixes it.
           </p>
           <div
             style={{
@@ -63,13 +63,15 @@ export default function GlobalError({
             <button
               onClick={() => reset()}
               style={{
-                padding: '0.625rem 1.25rem',
-                borderRadius: '0.5rem',
+                padding: '0.875rem 1.5rem',
+                fontFamily: 'inherit',
+                fontSize: '1rem',
+                borderRadius: '10px',
                 border: 'none',
                 cursor: 'pointer',
                 fontWeight: 600,
                 color: 'white',
-                background: 'linear-gradient(90deg, #2563eb 0%, #9333ea 100%)',
+                background: '#0b5e3f',
               }}
             >
               Try again
@@ -79,12 +81,14 @@ export default function GlobalError({
                 window.location.href = '/'
               }}
               style={{
-                padding: '0.625rem 1.25rem',
-                borderRadius: '0.5rem',
-                border: '1px solid #cbd5e1',
+                padding: '0.875rem 1.5rem',
+                fontFamily: 'inherit',
+                fontSize: '1rem',
+                borderRadius: '10px',
+                border: '2px solid #c6d1c9',
                 cursor: 'pointer',
                 fontWeight: 600,
-                color: '#0f172a',
+                color: '#15201a',
                 background: 'white',
               }}
             >

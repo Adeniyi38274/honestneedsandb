@@ -18,68 +18,37 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import styled from 'styled-components'
 import { Zap } from 'lucide-react'
-import { COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY, TRANSITIONS } from '@/styles/tokens'
+import { COLORS } from '@/styles/tokens'
 import { useBoostEligibility, useBoostCampaign } from '@/hooks/useCampaignBoost'
+import { useAuthStore } from '@/store/authStore'
 import type { BoostSource } from '@/services/campaignBoostService'
 
 const Wrap = styled.div`
-  display: inline-flex;
-  flex-direction: column;
-  gap: ${SPACING[1]};
-
-  /* On narrow screens the wrap stretches so the Button inside can also go
-     full-width and show the complete label. */
-  @media (max-width: 560px) {
-    display: flex;
-    width: 100%;
-  }
+  display: grid;
+  gap: 8px;
+  width: 100%;
 `
 
 const Button = styled.button<{ $boosted?: boolean }>`
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: ${SPACING[2]};
-  /* 44px minimum touch target. */
-  min-height: 44px;
-  padding: ${SPACING[2]} ${SPACING[4]};
-  border-radius: ${BORDER_RADIUS.FULL};
-  font-weight: ${TYPOGRAPHY.WEIGHT_BOLD};
-  font-size: 0.9375rem;
-  cursor: pointer;
-  transition: ${TRANSITIONS.BASE};
-  border: 1px solid ${({ $boosted }) => ($boosted ? COLORS.SUCCESS : COLORS.PRIMARY)};
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
   background: ${({ $boosted }) => ($boosted ? COLORS.SUCCESS_BG : COLORS.SURFACE)};
-  color: ${({ $boosted }) => ($boosted ? COLORS.SUCCESS_DARK : COLORS.PRIMARY)};
-
-  &:hover:not(:disabled) {
-    background: ${COLORS.PRIMARY};
-    color: ${COLORS.SURFACE};
-  }
-
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY_DARK};
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.9;
-  }
-
-  /* Full-width on narrow screens so the label never collapses to a lone icon
-     — "Boost this campaign (free)" is the whole point of the control, hiding
-     the words leaves a mystery lightning bolt. */
-  @media (max-width: 560px) {
-    width: 100%;
-    padding: ${SPACING[2]} ${SPACING[3]};
-  }
-
-  .boost-label {
-    white-space: normal;
-    text-align: center;
-    line-height: 1.25;
-  }
+  box-shadow: inset 0 0 0 2px ${({ $boosted }) => ($boosted ? 'transparent' : COLORS.BORDER)};
+  color: ${({ $boosted }) => ($boosted ? COLORS.SUCCESS_DARK : COLORS.TEXT)};
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: box-shadow 0.2s;
+  &:hover:not(:disabled) { box-shadow: inset 0 0 0 2px ${COLORS.PRIMARY}; }
+  &:focus-visible { outline: 3px solid ${COLORS.PRIMARY}; outline-offset: 3px; }
+  &:disabled { cursor: default; }
 `
 
 const Count = styled.span`
@@ -87,7 +56,7 @@ const Count = styled.span`
 `
 
 const Hint = styled.span`
-  font-size: 0.75rem;
+  font-size: 0.9375rem;
   color: ${COLORS.MUTED_TEXT};
   line-height: 1.4;
 `
@@ -122,7 +91,9 @@ export interface BoostButtonProps {
 export function BoostButton({ campaignId, source = 'campaign_page', hideCount }: BoostButtonProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const { data, isLoading, isError } = useBoostEligibility(campaignId)
+  const signedIn = useAuthStore((s) => !!s.user)
+  // Only members can be asked about; the API refuses visitors outright.
+  const { data, isLoading, isError } = useBoostEligibility(campaignId, signedIn)
   const boost = useBoostCampaign(campaignId)
   const countdown = useCountdown(data?.next_boost_available_at)
 
@@ -136,16 +107,19 @@ export function BoostButton({ campaignId, source = 'campaign_page', hideCount }:
   }
 
   // A failed eligibility check should never block the rest of the page.
-  if (isError || !data) return null
+  if (signedIn && (isError || !data)) return null
 
   // The owner's own campaign: no affordance at all rather than a disabled one.
-  if (data.state === 'self_boost') return null
+  if (data?.state === 'self_boost') return null
 
-  if (data.state === 'unauthenticated') {
+  if (!data || data.state === 'unauthenticated') {
     return (
       <Button
         type="button"
-        onClick={() => router.push(`/login?returnTo=${encodeURIComponent(pathname || '/')}`)}
+        onClick={() => {
+          localStorage.setItem('redirect_after_login', pathname || '/')
+          router.push('/login')
+        }}
       >
         <Zap size={16} aria-hidden="true" />
         <span className="boost-label">Sign in to boost this campaign</span>
@@ -207,7 +181,7 @@ export function BoostButton({ campaignId, source = 'campaign_page', hideCount }:
 
       {!boosted && !pending && (
         <Hint id={`boost-hint-${campaignId}`}>
-          Pushes this campaign higher in the trending list. Free — one boost per day.
+          Pushes this campaign higher in the trending list. One free boost per day.
         </Hint>
       )}
 

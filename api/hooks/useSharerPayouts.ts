@@ -11,13 +11,15 @@ export interface SharerPayoutSlice {
   campaign_title: string
   creator_name: string
   amount: number
-  status: 'pending' | 'paid' | 'cancelled'
+  status: 'pending' | 'disputed' | 'paid' | 'cancelled'
   requested_at: string
   paid_at: string | null
   received_at: string | null
   cancelled_at: string | null
   reference: string | null
   proof_url: string | null
+  /** What the owner wrote when they questioned this payment. */
+  dispute_reason: string | null
 }
 
 export interface SharerPayout {
@@ -37,7 +39,6 @@ export const useSharerPayouts = () => {
       return data.data?.items || []
     },
     staleTime: 60 * 1000,
-    retry: 1,
   })
 }
 
@@ -51,7 +52,22 @@ export const useConfirmPayoutReceived = () => {
       return data.data
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['sharer', 'payouts'] })
+      qc.invalidateQueries({ queryKey: ['sharer'] })
+      qc.invalidateQueries({ queryKey: ['wallet'] })
+    },
+  })
+}
+
+/** Takes back a request that hasn't been paid. The money is ready to ask for again. */
+export const useCancelPayout = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ withdrawalId, campaignId }: { withdrawalId: string; campaignId: string }) => {
+      await apiClient.post(`/sharer/payouts/${withdrawalId}/campaigns/${campaignId}/cancel`)
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['sharer'] })
+      qc.invalidateQueries({ queryKey: ['wallet'] })
     },
   })
 }

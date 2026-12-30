@@ -1,51 +1,14 @@
 /**
- * dashboardTokens.ts
- * Shared design tokens for the /dashboard design system — warm-amber + ink
- * palette, Syne / DM Sans / DM Mono typography. Imported by surfaces that need
- * to match the dashboard look (campaigns browse, donation flow, share modal,
- * share-rewards) so the palette is defined once instead of copied per file.
+ * Shared motion and the `tk` palette for the dashboard-style screens.
+ * Colors live in styles/tokens.ts; fonts are loaded once in app/layout.js.
  */
 
-import { createGlobalStyle, keyframes } from 'styled-components'
+import { keyframes } from 'styled-components'
 
-// ─── Design Tokens ────────────────────────────────────────────────────────────
+export { tk } from './tokens'
 
-export const tk = {
-  // Core ink palette
-  ink:         '#18171A',
-  inkLight:    '#242228',
-  inkMid:      '#302E35',
-  inkBorder:   '#3D3A44',
-  // Canvas
-  canvas:      '#F7F5F1',
-  canvasDeep:  '#EEEBe5',
-  border:      '#E2DDD6',
-  // Type
-  white:       '#FFFFFF',
-  offWhite:    '#F0EDE8',
-  muted:       '#8C8790',
-  body:        '#4A4750',
-  heading:     '#18171A',
-  // Accent — warm amber
-  amber:       '#D4870A',
-  amberLight:  '#FBF3E0',
-  amberMid:    '#F5C961',
-  amberDark:   '#A8680A',
-  // Status
-  green:       '#1A7A4A',
-  greenLight:  '#E8F5EE',
-  red:         '#C0392B',
-  redLight:    '#FBE9E7',
-  blue:        '#1A5FA8',
-  blueLight:   '#E8F0FB',
-} as const
-
-// ─── Fonts & Global ───────────────────────────────────────────────────────────
-
-export const DashboardGlobalStyle = createGlobalStyle`
-  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,400&family=DM+Mono:wght@400;500&display=swap');
-  *, *::before, *::after { box-sizing: border-box; }
-`
+/** Kept so existing screens can render it; fonts and resets are global now. */
+export const DashboardGlobalStyle = () => null
 
 // ─── Animations ───────────────────────────────────────────────────────────────
 

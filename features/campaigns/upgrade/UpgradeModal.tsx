@@ -1,212 +1,19 @@
 'use client'
 
 /**
- * Upgrade to Share Campaign — confirmation modal.
- *
- * Explains what changes, collects the reward budget and per-share reward, and
- * captures the creator's explicit agreement to pay sharers directly. That
- * consent is a real obligation, not a formality, so it is an unticked checkbox
- * the creator must actively set — never a pre-checked default.
- *
- * Accessibility: focus trap, ESC to close, focus restored to the invoking
- * element, labelled dialog, reduced-motion respected.
+ * Turning on paid sharing. Agreeing to pay sharers is a real obligation, so
+ * the box starts unticked and nothing goes through without it.
  */
 
-import { useEffect, useId, useRef, useState } from 'react'
-import styled from 'styled-components'
-import { X, Sparkles } from 'lucide-react'
-import { COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY, SHADOWS } from '@/styles/tokens'
+import { useState, type CSSProperties } from 'react'
+import { Field } from '@/components/account/Field'
+import { Modal } from '@/components/Modal'
+import { Button } from '@/components/ui/Button'
 import type { UpgradeEligibility } from '@/services/campaignUpgradeService'
 import PayoutMethodGate from './PayoutMethodGate'
+import s from './upgrade.module.css'
 
-const Overlay = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: ${SPACING[4]};
-  background: ${COLORS.OVERLAY};
-`
-
-const Dialog = styled.div`
-  width: 100%;
-  max-width: 520px;
-  max-height: 90vh;
-  overflow-y: auto;
-  background: ${COLORS.SURFACE};
-  border-radius: ${BORDER_RADIUS.XL};
-  box-shadow: ${SHADOWS.XL};
-  padding: ${SPACING[6]};
-
-  /* Full-screen sheet on small screens. */
-  @media (max-width: 640px) {
-    max-width: 100%;
-    max-height: 100vh;
-    height: 100vh;
-    border-radius: 0;
-    padding: ${SPACING[5]} ${SPACING[4]};
-  }
-`
-
-const Header = styled.div`
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: ${SPACING[3]};
-  margin-bottom: ${SPACING[4]};
-`
-
-const Title = styled.h2`
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: ${TYPOGRAPHY.WEIGHT_BOLD};
-  color: ${COLORS.TEXT};
-`
-
-const CloseButton = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: none;
-  background: transparent;
-  border-radius: ${BORDER_RADIUS.FULL};
-  color: ${COLORS.MUTED_TEXT};
-  cursor: pointer;
-
-  &:hover {
-    background: ${COLORS.DISABLED};
-  }
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY};
-    outline-offset: 2px;
-  }
-`
-
-const Explainer = styled.ul`
-  margin: 0 0 ${SPACING[5]};
-  padding-left: ${SPACING[5]};
-  display: flex;
-  flex-direction: column;
-  gap: ${SPACING[2]};
-  font-size: 0.9375rem;
-  line-height: 1.5;
-  color: ${COLORS.MUTED_TEXT};
-`
-
-const Field = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${SPACING[1]};
-  margin-bottom: ${SPACING[4]};
-`
-
-const Label = styled.label`
-  font-size: 0.875rem;
-  font-weight: ${TYPOGRAPHY.WEIGHT_BOLD};
-  color: ${COLORS.TEXT};
-`
-
-const Input = styled.input`
-  min-height: 44px;
-  padding: ${SPACING[2]} ${SPACING[3]};
-  border: 1px solid ${COLORS.BORDER};
-  border-radius: ${BORDER_RADIUS.MD};
-  font-size: 1rem;
-  color: ${COLORS.TEXT};
-
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY};
-    outline-offset: 1px;
-  }
-  &:disabled {
-    background: ${COLORS.DISABLED};
-  }
-`
-
-const FieldHint = styled.span`
-  font-size: 0.8125rem;
-  color: ${COLORS.MUTED_TEXT};
-`
-
-const ConsentRow = styled.label`
-  display: flex;
-  gap: ${SPACING[3]};
-  align-items: flex-start;
-  padding: ${SPACING[3]};
-  margin-bottom: ${SPACING[4]};
-  border: 1px solid ${COLORS.BORDER};
-  border-radius: ${BORDER_RADIUS.MD};
-  font-size: 0.9375rem;
-  line-height: 1.5;
-  color: ${COLORS.TEXT};
-  cursor: pointer;
-
-  input {
-    width: 20px;
-    height: 20px;
-    margin-top: 2px;
-    flex-shrink: 0;
-  }
-`
-
-const ErrorText = styled.p`
-  margin: 0 0 ${SPACING[3]};
-  font-size: 0.875rem;
-  color: ${COLORS.ERROR_DARK};
-`
-
-const Actions = styled.div`
-  display: flex;
-  gap: ${SPACING[3]};
-  justify-content: flex-end;
-
-  @media (max-width: 640px) {
-    flex-direction: column-reverse;
-  }
-`
-
-const Secondary = styled.button`
-  min-height: 44px;
-  padding: ${SPACING[2]} ${SPACING[5]};
-  border-radius: ${BORDER_RADIUS.FULL};
-  border: 1px solid ${COLORS.BORDER};
-  background: ${COLORS.SURFACE};
-  color: ${COLORS.TEXT};
-  font-weight: ${TYPOGRAPHY.WEIGHT_MEDIUM};
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY};
-    outline-offset: 2px;
-  }
-`
-
-const Primary = styled.button`
-  min-height: 44px;
-  padding: ${SPACING[2]} ${SPACING[5]};
-  border-radius: ${BORDER_RADIUS.FULL};
-  border: none;
-  background: ${COLORS.PRIMARY};
-  color: ${COLORS.SURFACE};
-  font-weight: ${TYPOGRAPHY.WEIGHT_BOLD};
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background: ${COLORS.PRIMARY_DARK};
-  }
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY_DARK};
-    outline-offset: 2px;
-  }
-`
+const TILES = 24
 
 export interface UpgradeModalProps {
   eligibility: UpgradeEligibility
@@ -214,197 +21,91 @@ export interface UpgradeModalProps {
   isSubmitting: boolean
   errorMessage?: string | null
   onClose: () => void
-  onConfirm: (payload: {
-    budget: number
-    reward_per_share: number
-    payout_consent: boolean
-    payment_method_id?: string | null
-  }) => void
+  onConfirm: (payload: { budget: number; reward_per_share: number; payout_consent: boolean; payment_method_id?: string | null }) => void
 }
 
-export function UpgradeModal({
-  eligibility,
-  returnTo,
-  isSubmitting,
-  errorMessage,
-  onClose,
-  onConfirm,
-}: UpgradeModalProps) {
-  const titleId = useId()
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const previouslyFocused = useRef<HTMLElement | null>(null)
-
+export function UpgradeModal({ eligibility, returnTo, isSubmitting, errorMessage, onClose, onConfirm }: UpgradeModalProps) {
+  const [reward, setReward] = useState('')
   const [budget, setBudget] = useState('')
-  const [rewardPerShare, setRewardPerShare] = useState('')
-  const [consent, setConsent] = useState(false)
-
-  // Restore focus to whatever opened the dialog when it closes.
-  useEffect(() => {
-    previouslyFocused.current = document.activeElement as HTMLElement
-    dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus()
-    return () => previouslyFocused.current?.focus()
-  }, [])
-
-  // ESC to close, and a simple focus trap across the dialog's tabbables.
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        onClose()
-        return
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return
-
-      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )
-      if (focusable.length === 0) return
-
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  const budgetValue = Number(budget)
-  const rewardValue = Number(rewardPerShare)
+  const [agreed, setAgreed] = useState(false)
+  const [tried, setTried] = useState(false)
   const readiness = eligibility.payout_readiness
 
-  const amountsValid =
-    Number.isFinite(budgetValue) &&
-    Number.isFinite(rewardValue) &&
-    budgetValue > 0 &&
-    rewardValue > 0 &&
-    budgetValue >= rewardValue
+  const each = Number(reward)
+  const total = Number(budget)
+  const errors = {
+    reward: each > 0 ? '' : 'Enter what one share earns',
+    budget: !(total > 0) ? 'Enter how much you’ll pay in all' : each > 0 && total < each ? 'This has to cover at least one reward' : '',
+    agreed: agreed ? '' : 'Tick the box to show you agree',
+  }
+  // Whole cents, so $1.10 over $0.10 is 11 rewards rather than 10.
+  const pays = errors.reward || errors.budget ? 0 : Math.floor(Math.round(total * 100) / Math.max(1, Math.round(each * 100)))
 
-  const canSubmit = amountsValid && consent && readiness.ready && !isSubmitting
-
-  const sharesCovered = amountsValid ? Math.floor(budgetValue / rewardValue) : 0
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    setTried(true)
+    if (Object.values(errors).some(Boolean) || !readiness.ready || isSubmitting) return
+    onConfirm({ budget: total, reward_per_share: each, payout_consent: agreed, payment_method_id: readiness.method?.id ?? null })
+  }
 
   return (
-    <Overlay
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <Dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <Header>
-          <Title id={titleId}>
-            <Sparkles size={18} aria-hidden="true" /> Upgrade to a Share Campaign
-          </Title>
-          <CloseButton type="button" onClick={onClose} aria-label="Close">
-            <X size={20} aria-hidden="true" />
-          </CloseButton>
-        </Header>
-
-        <Explainer>
-          <li>Supporters earn a reward each time their share brings someone in.</li>
-          <li>
-            Your campaign keeps everything it has now — the same page, story, photos, donations and
-            supporters.
-          </li>
-          <li>
-            <strong>You pay sharers directly.</strong> HonestNeed tracks who earned what and never
-            holds your money.
-          </li>
-          <li>This change is permanent, though you can pause paid sharing at any time.</li>
-        </Explainer>
-
-        {!readiness.ready && (
-          <div style={{ marginBottom: 16 }}>
-            <PayoutMethodGate level={readiness.level} method={readiness.method} returnTo={returnTo} />
-          </div>
-        )}
-
-        {readiness.ready && readiness.level === 'provisional' && (
-          <div style={{ marginBottom: 16 }}>
-            <PayoutMethodGate level="provisional" method={readiness.method} returnTo={returnTo} />
-          </div>
-        )}
-
-        <Field>
-          <Label htmlFor="upgrade-reward">Reward per share (USD)</Label>
-          <Input
-            id="upgrade-reward"
-            type="number"
-            min="0.01"
-            step="0.01"
-            inputMode="decimal"
-            value={rewardPerShare}
-            disabled={isSubmitting}
-            onChange={(e) => setRewardPerShare(e.target.value)}
-            aria-describedby="upgrade-reward-hint"
-          />
-          <FieldHint id="upgrade-reward-hint">What one qualifying share earns.</FieldHint>
-        </Field>
-
-        <Field>
-          <Label htmlFor="upgrade-budget">Total reward budget (USD)</Label>
-          <Input
-            id="upgrade-budget"
-            type="number"
-            min="0.01"
-            step="0.01"
-            inputMode="decimal"
-            value={budget}
-            disabled={isSubmitting}
-            onChange={(e) => setBudget(e.target.value)}
-            aria-describedby="upgrade-budget-hint"
-          />
-          <FieldHint id="upgrade-budget-hint">
-            {amountsValid
-              ? `Covers about ${sharesCovered} reward${sharesCovered === 1 ? '' : 's'}.`
-              : 'Must cover at least one reward.'}
-          </FieldHint>
-        </Field>
-
-        <ConsentRow htmlFor="upgrade-consent">
-          <input
-            id="upgrade-consent"
-            type="checkbox"
-            checked={consent}
-            disabled={isSubmitting}
-            onChange={(e) => setConsent(e.target.checked)}
-          />
-          <span>
-            I understand that I pay these rewards directly to sharers, and that HonestNeed only
-            keeps track of who has earned and who has been paid.
-          </span>
-        </ConsentRow>
-
-        {errorMessage && <ErrorText role="alert">{errorMessage}</ErrorText>}
-
-        <Actions>
-          <Secondary type="button" onClick={onClose} disabled={isSubmitting}>
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Reward people who share"
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={isSubmitting}>
             Cancel
-          </Secondary>
-          <Primary
-            type="button"
-            disabled={!canSubmit}
-            onClick={() =>
-              onConfirm({
-                budget: budgetValue,
-                reward_per_share: rewardValue,
-                payout_consent: consent,
-                payment_method_id: readiness.method?.id ?? null,
-              })
-            }
-          >
-            {isSubmitting ? 'Upgrading…' : 'Upgrade my campaign'}
-          </Primary>
-        </Actions>
-      </Dialog>
-    </Overlay>
+          </Button>
+          <Button type="submit" form="paid-sharing" disabled={!readiness.ready} isLoading={isSubmitting}>
+            Turn it on
+          </Button>
+        </>
+      }
+    >
+      <form id="paid-sharing" className={s.form} onSubmit={submit} noValidate>
+        <ul>
+          <li>People earn a reward each time their share brings someone in.</li>
+          <li>Your page, story, photos and donations stay the same.</li>
+          <li>You pay sharers yourself. We keep track of who earned what, and never hold your money.</li>
+          <li>You can’t undo this, but you can pause paid sharing at any time.</li>
+        </ul>
+        {(!readiness.ready || readiness.level === 'provisional') && <PayoutMethodGate level={readiness.level} method={readiness.method} returnTo={returnTo} />}
+
+        <div className={s.pair}>
+          <Field label="Each share earns ($)" type="number" min="0.01" step="0.01" inputMode="decimal" value={reward} error={tried ? errors.reward : ''} disabled={isSubmitting} onChange={(e) => setReward(e.target.value)} />
+          <Field label="You’ll pay in all ($)" type="number" min="0.01" step="0.01" inputMode="decimal" value={budget} error={tried ? errors.budget : ''} disabled={isSubmitting} onChange={(e) => setBudget(e.target.value)} />
+        </div>
+        <div className={s.pays}>
+          <div className={s.tiles} aria-hidden="true">
+            {Array.from({ length: TILES }, (_, i) => (
+              <i key={i} data-on={i < pays || undefined} style={{ '--i': i } as CSSProperties} />
+            ))}
+          </div>
+          <p aria-live="polite">
+            <strong>{pays.toLocaleString('en-US')}</strong> {pays === 1 ? 'share' : 'shares'} paid for
+          </p>
+        </div>
+
+        <div>
+          <label className={s.agree}>
+            <input type="checkbox" checked={agreed} disabled={isSubmitting} aria-invalid={(tried && !agreed) || undefined} onChange={(e) => setAgreed(e.target.checked)} />
+            <span>I’ll pay these rewards to sharers myself. Honest Need only keeps track of who has earned and who has been paid.</span>
+          </label>
+          {tried && errors.agreed && (
+            <p className={s.error} role="alert" style={{ marginTop: 8 }}>
+              {errors.agreed}
+            </p>
+          )}
+        </div>
+        {errorMessage && (
+          <p className={s.error} role="alert">
+            {errorMessage}
+          </p>
+        )}
+      </form>
+    </Modal>
   )
 }
 

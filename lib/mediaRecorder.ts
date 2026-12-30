@@ -112,6 +112,8 @@ export class AudioRecorder {
     if (this.mediaRecorder?.state === 'recording') {
       this.mediaRecorder.pause()
       this.isPaused = true
+      // Time spent paused doesn't count towards the recording.
+      this.pausedTime += Date.now() - this.startTime
       if (this.timerInterval !== null) {
         clearInterval(this.timerInterval)
       }
@@ -125,6 +127,7 @@ export class AudioRecorder {
     if (this.mediaRecorder?.state === 'paused') {
       this.mediaRecorder.resume()
       this.isPaused = false
+      this.startTime = Date.now()
       this.startTimer()
     }
   }
@@ -312,6 +315,8 @@ export class VideoRecorder {
     if (this.mediaRecorder?.state === 'recording') {
       this.mediaRecorder.pause()
       this.isPaused = true
+      // Time spent paused doesn't count towards the recording.
+      this.pausedTime += Date.now() - this.startTime
       if (this.timerInterval !== null) {
         clearInterval(this.timerInterval)
       }
@@ -325,6 +330,7 @@ export class VideoRecorder {
     if (this.mediaRecorder?.state === 'paused') {
       this.mediaRecorder.resume()
       this.isPaused = false
+      this.startTime = Date.now()
       this.startTimer()
     }
   }

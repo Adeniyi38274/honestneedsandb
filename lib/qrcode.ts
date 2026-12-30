@@ -27,11 +27,28 @@ export const downloadQRCodePNG = async (
   }
 
   try {
-    // Find canvas element within the QR code container
-    const canvas = qrElement.querySelector('canvas') as HTMLCanvasElement
-    if (!canvas) {
-      throw new Error('Canvas element not found in QR code')
+    const svg = qrElement.querySelector('svg')
+    if (!svg) {
+      throw new Error('QR code not found')
     }
+
+    // The code is drawn as SVG, so paint it onto a print-size canvas first.
+    const size = 1024
+    const source = new XMLSerializer().serializeToString(svg)
+    const image = new Image(size, size)
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const paint = canvas.getContext('2d')
+    if (!paint) {
+      throw new Error('Canvas is not available')
+    }
+    paint.fillStyle = '#ffffff'
+    paint.fillRect(0, 0, size, size)
+    paint.imageSmoothingEnabled = false
+    paint.drawImage(image, 0, 0, size, size)
 
     // Convert canvas to blob and download
     canvas.toBlob((blob) => {
@@ -116,30 +133,9 @@ export const downloadFlyerPDF = async (
       backgroundColor: '#ffffff',
     })
 
-    const imgData = canvas.toDataURL('image/png')
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-    })
-
-    // A4 dimensions: 210mm x 297mm
-    const imgWidth = 210
-    const imgHeight = (canvas.height * imgWidth) / canvas.width
-    const pageHeight = 297
-
-    let heightLeft = imgHeight
-    let position = 0
-
-    // Handle multi-page if necessary
-    while (heightLeft > 0) {
-      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight)
-      heightLeft -= pageHeight
-      if (heightLeft > 0) {
-        pdf.addPage()
-        position = heightLeft - imgHeight
-      }
-    }
+    // The flyer is laid out as one US Letter page.
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'in', format: 'letter', compress: true })
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 8.5, 11)
 
     // Download PDF
     const sanitizedTitle = campaignTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()

@@ -46,6 +46,8 @@ export interface Video {
   share_count: number
   created_at: string
   published_at: string | null
+  /** Only sent to the person who made it, and staff. */
+  rejection_reason?: string | null
 }
 
 export interface FeedResponse {
@@ -88,6 +90,28 @@ export const videoService = {
 
   async get(id: string): Promise<Video> {
     const { data } = await apiClient.get<{ data: Video }>(`/videos/${encodeURIComponent(id)}`)
+    return data.data
+  },
+
+  /** Everything the signed-in member uploaded, including what's still being checked. */
+  async mine(): Promise<Video[]> {
+    const { data } = await apiClient.get<{ data: Video[] }>('/videos/mine')
+    return data.data
+  },
+
+  async remove(id: string, staff?: { reason: string }) {
+    if (staff) await apiClient.delete(`/videos/admin/${encodeURIComponent(id)}`, { data: staff })
+    else await apiClient.delete(`/videos/${encodeURIComponent(id)}`)
+  },
+
+  /** Counts a view or a share. Nothing on screen depends on it, so a failure is ignored. */
+  count(id: string, what: 'view' | 'shared') {
+    void apiClient.post(`/videos/${encodeURIComponent(id)}/${what}`).catch(() => {})
+  },
+
+  /** Whether sharing earns credit at the moment. */
+  async offer(): Promise<{ open: boolean; amount_cents: number }> {
+    const { data } = await apiClient.get<{ data: { open: boolean; amount_cents: number } }>('/videos/rewards/offer')
     return data.data
   },
 
@@ -244,8 +268,8 @@ export const communityService = {
     })
     return data.data
   },
-  async deletePost(id: string) {
-    await apiClient.delete(`/community/posts/${encodeURIComponent(id)}`)
+  async deletePost(id: string, asStaff = false) {
+    await apiClient.delete(`/community/${asStaff ? 'admin/' : ''}posts/${encodeURIComponent(id)}`)
   },
   async toggleLike(postId: string): Promise<{ liked: boolean; like_count: number }> {
     const { data } = await apiClient.post<{ data: { liked: boolean; like_count: number } }>(
@@ -270,7 +294,7 @@ export const communityService = {
     )
     return data.data
   },
-  async deleteComment(commentId: string) {
-    await apiClient.delete(`/community/comments/${encodeURIComponent(commentId)}`)
+  async deleteComment(commentId: string, asStaff = false) {
+    await apiClient.delete(`/community/${asStaff ? 'admin/' : ''}comments/${encodeURIComponent(commentId)}`)
   },
 }

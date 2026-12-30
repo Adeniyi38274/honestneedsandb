@@ -2,6 +2,29 @@ import axios, { AxiosInstance, AxiosError, AxiosResponse, InternalAxiosRequestCo
 import { toast } from 'react-toastify'
 import { useConnectivityStore } from '@/store/connectivityStore'
 
+/** One pop-up per message: a page making ten requests must not stack ten copies. */
+const showNow = (message: string) => toast.error(message, { toastId: message })
+
+/**
+ * Most screens explain their own failures. This waits a moment and stays quiet
+ * if one did, so nobody reads the same bad news twice.
+ */
+let lastErrorShown = 0
+if (typeof window !== 'undefined') {
+  toast.onChange((t) => {
+    if (t.status === 'added' && t.type === 'error') lastErrorShown = Date.now()
+  })
+}
+const showError = (message: string) => {
+  const failedAt = Date.now()
+  setTimeout(() => {
+    if (lastErrorShown < failedAt) showNow(message)
+  }, 150)
+}
+
+/** Pages explain their own missing data; pop-ups are for things the person just did. */
+const isBackgroundLoad = (error: AxiosError) => (error.config?.method ?? 'get').toLowerCase() === 'get'
+
 interface ApiErrorResponse {
   message?: string
   error?: string
@@ -43,15 +66,31 @@ const getExponentialBackoffDelay = (retryCount: number): number => {
 }
 
 /**
- * Check if error is retryable (network error or 5xx server error)
+ * The server is fine, but an optional service (email, identity checks) hasn't
+ * been set up. Trying again can't help, and it isn't an outage.
+ */
+export const isNotSetUp = (error: unknown): boolean => {
+  const response = (error as AxiosError<{ error?: string | { code?: string }; code?: string }>)?.response
+  if (response?.status !== 503) return false
+  const { error: inner, code } = response.data ?? {}
+  return /NOT_CONFIGURED|_DISABLED|_UNAVAILABLE/.test(String((typeof inner === 'object' && inner?.code) || inner || code || ''))
+}
+
+/**
+ * Whether to quietly try again after a network error or 5xx.
+ *
+ * Only for loading data. Anything that changes something (a donation, a boost,
+ * a message) may have gone through even though the answer never arrived, so
+ * sending it again could do it twice. People get the error and decide.
  */
 const isRetryableError = (error: AxiosError): boolean => {
+  if (!/^(get|head|options)$/i.test(error.config?.method ?? 'get')) return false
   if (!error.response) {
     // Network error
     return true
   }
   // Retry on 5xx server errors
-  return error.response.status >= 500
+  return error.response.status >= 500 && !isNotSetUp(error)
 }
 
 /**
@@ -72,6 +111,9 @@ const reportConnectivityFromError = (error: AxiosError): void => {
     useConnectivityStore.getState().reportIssue('server-error')
   }
 }
+
+/** How long this device remembers a login. The server can end it sooner. */
+export const SESSION_DAYS = 365
 
 /**
  * Remove every client-side session artifact — localStorage keys AND the
@@ -122,8 +164,8 @@ export async function refreshAccessToken(): Promise<string | null> {
 
     // Persist the renewed access token everywhere the app reads it from.
     localStorage.setItem('auth_token', newToken)
-    const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toUTCString()
-    document.cookie = `auth_token=${newToken}; expires=${expires}; path=/; SameSite=Lax`
+    const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toUTCString()
+    document.cookie = `auth_token=${newToken}; expires=${expires}; path=/; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`
 
     return newToken
   } catch {
@@ -186,7 +228,7 @@ apiClient.interceptors.request.use(
     }
     
     if (isDev) {
-      console.log('[API Request]', config.method?.toUpperCase(), config.url, config.data instanceof FormData ? '[FormData]' : config.data || {})
+      console.log('[API Request]', config.method?.toUpperCase(), config.url)
     }
     return config
   },
@@ -202,7 +244,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response: AxiosResponse) => {
     if (isDev) {
-      console.log('[API Response]', response.status, response.config.url, response.data)
+      console.log('[API Response]', response.status, response.config.url)
     }
     // Any successful response means we're connected — clear a stale banner.
     useConnectivityStore.getState().reportSuccess()
@@ -282,6 +324,10 @@ apiClient.interceptors.response.use(
   }
 )
 
+/** Why the server refused this login, for the log in page to explain. */
+const whyEnded = (error: AxiosError<ApiErrorResponse>) =>
+  ({ ACCOUNT_BLOCKED: 'suspended', ACCOUNT_CLOSED: 'closed', SESSION_ENDED: 'ended' })[getApiErrorCode(error) ?? ''] ?? '1'
+
 /**
  * Handle API errors with appropriate user feedback
  */
@@ -312,16 +358,8 @@ function handleApiError(error: AxiosError<ApiErrorResponse>): void {
       const currentToken = localStorage.getItem('auth_token')
       const currentUser = localStorage.getItem('user')
       
-      console.warn('[API] 401 Error - Auth status:', {
-        hadToken: !!currentToken,
-        hadUser: !!currentUser,
-        url: error.config?.url,
-        hadAuthHeader: !!error.config?.headers?.Authorization
-      })
-      
       // Only clear auth if we had a token (session expired), not if token was missing
       if (currentToken && currentUser) {
-        console.warn('[API] Clearing auth due to session expiration')
         clearSessionArtifacts()
 
         // Store the redirect URL to return after login
@@ -329,11 +367,10 @@ function handleApiError(error: AxiosError<ApiErrorResponse>): void {
         if (!currentPath.startsWith('/login')) {
           localStorage.setItem('redirect_after_login', currentPath)
         }
-        // `expired=1` tells proxy.ts NOT to bounce us back to /dashboard even
+        // `expired` tells proxy.ts NOT to bounce us back to /dashboard even
         // if a stale auth cookie somehow survives — guarantees the login form
-        // is reachable after a dead session.
-        window.location.href = '/login?expired=1'
-        toast.error('Session expired. Please login again.')
+        // is reachable after a dead session. The form says why.
+        window.location.href = `/login?expired=${whyEnded(error)}`
       } else {
         // No token in localStorage. Two distinct cases:
         //
@@ -359,7 +396,6 @@ function handleApiError(error: AxiosError<ApiErrorResponse>): void {
             .some((p) => path.startsWith(p))
           if (isProtectedPath) {
             window.location.href = '/login?expired=1'
-            toast.error('Session expired. Please login again.')
           }
           return
         }
@@ -374,19 +410,21 @@ function handleApiError(error: AxiosError<ApiErrorResponse>): void {
     }
   } else if (error.response?.status === 403) {
     // Forbidden - user lacks permissions
-    toast.error('You do not have permission to perform this action.')
+    if (!isBackgroundLoad(error)) showError(getApiErrorMessage(error, 'You do not have permission to perform this action.'))
   } else if (error.response?.status === 404) {
     // Not found
-    toast.error(getApiErrorMessage(error, 'Resource not found'))
+    if (!isBackgroundLoad(error)) showError(getApiErrorMessage(error, 'Resource not found'))
   } else if (error.response?.status === 400 || error.response?.status === 422) {
     // Bad request / unprocessable - validation errors
-    toast.error(getApiErrorMessage(error, 'Invalid request'))
+    showError(getApiErrorMessage(error, 'Invalid request'))
   } else if (error.response?.status === 409) {
     // Conflict. The server's message is the ONLY thing that tells the user what
     // to do — "A user with this email already exists" means sign in or reset,
     // not "try again". Without this branch a 409 fell through to the generic
     // toast, so people retried a registration that could never succeed.
-    toast.error(getApiErrorMessage(error, 'That already exists.'))
+    showError(getApiErrorMessage(error, 'That already exists.'))
+  } else if (isNotSetUp(error)) {
+    if (!isBackgroundLoad(error)) showError(getApiErrorMessage(error, 'This isn’t set up yet.'))
   } else if (error.response?.status && error.response.status >= 500) {
     // Server error — the global ConnectivityBanner already explains this and
     // offers a Retry action; a toast on top would just be noise.
@@ -399,7 +437,7 @@ function handleApiError(error: AxiosError<ApiErrorResponse>): void {
     reportConnectivityFromError(error)
   } else {
     // Generic error
-    toast.error('An error occurred. Please try again.')
+    showError('An error occurred. Please try again.')
   }
 }
 
@@ -428,9 +466,12 @@ export function getApiErrorMessage(err: unknown, fallback = 'Something went wron
     const data = err.response?.data as BackendError | undefined
     if (data) {
       if (typeof data.error === 'object' && data.error.message) return data.error.message
-      if (typeof data.error === 'string' && data.error) return data.error
+      // Some replies put a code there ("CAMPAIGN_NOT_ACTIVE") and the sentence in message.
+      if (typeof data.error === 'string' && data.error && !/^[A-Z0-9_]+$/.test(data.error)) return data.error
       if (data.message) return data.message
     }
+    // axios's own words ("Request failed with status code 500") mean nothing to people.
+    return fallback
   }
   return err instanceof Error ? err.message || fallback : fallback
 }

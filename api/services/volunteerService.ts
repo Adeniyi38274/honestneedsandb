@@ -6,7 +6,7 @@ import { AxiosError } from 'axios'
  * Handles all volunteer/Helping Hands system API calls
  */
 
-export type VolunteerStatus = 'pending' | 'accepted' | 'declined' | 'completed'
+export type VolunteerStatus = 'pending' | 'accepted' | 'declined' | 'completed' | 'expired'
 
 export interface VolunteerSkill {
   name: string
@@ -58,7 +58,10 @@ export interface VolunteerOffer {
   declinedAt?: string
   declineReason?: string
   completedAt?: string
-  notes?: string // Creator notes after accepting/declining
+  estimatedHours?: number
+  /** Confirmed by the organizer when the help is finished. */
+  actualHours?: number
+  notes?: string
 }
 
 export interface VolunteerStatistics {
@@ -117,10 +120,9 @@ class VolunteerService {
       volunteerPhone: data.volunteer_phone || data.volunteerPhone,
       title: data.title,
       description: data.description,
-      skillsOffered: (data.skills_offered || data.skillsOffered || []).map((skill: any) => ({
-        name: skill.name,
-        yearsOfExperience: skill.years_of_experience || skill.yearsOfExperience,
-      })),
+      skillsOffered: (data.skills || []).map((name: string) => ({ name })),
+      estimatedHours: data.estimated_hours,
+      actualHours: data.actual_hours ?? undefined,
       availability: {
         startDate: data.availability?.start_date || data.availability?.startDate,
         endDate: data.availability?.end_date || data.availability?.endDate,
@@ -134,7 +136,7 @@ class VolunteerService {
       declinedAt: data.declined_at || data.declinedAt,
       declineReason: data.decline_reason || data.declineReason,
       completedAt: data.completed_at || data.completedAt,
-      notes: data.notes,
+      notes: data.completion_notes,
     }
   }
 
@@ -235,10 +237,11 @@ class VolunteerService {
    * @param notes Completion notes
    * @returns Updated volunteer offer
    */
-  async completeVolunteerOffer(volunteerId: string, notes?: string): Promise<VolunteerOffer> {
+  async completeVolunteerOffer(volunteerId: string, notes?: string, actualHours?: number): Promise<VolunteerOffer> {
     try {
       const response = await apiClient.patch(`/volunteers/offers/${volunteerId}/complete`, {
         notes,
+        actualHours,
       })
       return this.transformVolunteerOffer(response.data.data)
     } catch (error: any) {

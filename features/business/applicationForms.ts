@@ -78,7 +78,7 @@ const COMMON_FIELDS: FormField[] = [
 
 const CATEGORY_FIELDS: Record<OpportunityCategory, FormField[]> = {
   community_support: [
-    { key: 'languages_spoken', label: 'Languages you speak', type: 'text', placeholder: 'e.g. English, Yoruba, French' },
+    { key: 'languages_spoken', label: 'Languages you speak', type: 'text', placeholder: 'e.g. English, Spanish, French' },
     { key: 'has_own_transport', label: 'I have my own transport', type: 'checkbox' },
     { key: 'comfortable_physical', label: 'Comfortable with light physical work', type: 'checkbox' },
     {
@@ -108,7 +108,7 @@ const CATEGORY_FIELDS: Record<OpportunityCategory, FormField[]> = {
       key: 'prior_amount_raised',
       label: 'Most you have helped raise before',
       type: 'text',
-      placeholder: 'e.g. ₦150,000 / $500 / N/A',
+      placeholder: 'e.g. $500 or N/A',
     },
   ],
   event_staffing: [

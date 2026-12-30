@@ -202,6 +202,7 @@ export interface PublicProfile {
 
 // ── Profile update payload (backend: PATCH /users/me/profile) ──────────
 export interface ProfileUpdatePayload {
+  display_name?: string
   first_name?: string
   last_name?: string
   username?: string

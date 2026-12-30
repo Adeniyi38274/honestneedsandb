@@ -26,6 +26,8 @@ export interface FilterStore {
   setGoalRange: (min: number, max: number) => void
   setStatus: (status: 'all' | 'active' | 'completed' | 'paused') => void
   setSortBy: (sort: CampaignFilters['sortBy']) => void
+  /** Change several filters at once, with one reload. */
+  applyFilters: (patch: Partial<CampaignFilters>) => void
   setPage: (page: number) => void
   resetFilters: () => void
   getQueryParams: () => Record<string, string | number>
@@ -34,7 +36,7 @@ export interface FilterStore {
 const defaultFilters: CampaignFilters = {
   searchQuery: '',
   needTypes: [],
-  status: 'all',
+  status: 'active',
   sortBy: 'trending',
   page: 1,
   limit: 12,
@@ -80,6 +82,11 @@ export const useFilterStore = create<FilterStore>()(
           filters: { ...state.filters, sortBy: sort, page: 1 },
         })),
 
+      applyFilters: (patch) =>
+        set((state) => ({
+          filters: { ...state.filters, ...patch, page: 1 },
+        })),
+
       setPage: (page: number) =>
         set((state) => ({
           filters: { ...state.filters, page },
@@ -112,6 +119,10 @@ export const useFilterStore = create<FilterStore>()(
     }),
     {
       name: 'campaign-filters',
+      // v1: the list opens on open campaigns, and always on its first page.
+      version: 1,
+      migrate: () => ({ filters: defaultFilters }) as FilterStore,
+      partialize: (state) => ({ filters: { ...state.filters, page: 1 } }) as FilterStore,
     }
   )
 )

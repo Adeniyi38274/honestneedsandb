@@ -26,11 +26,12 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export const ACCENT_MAP: Record<string, string> = {
-  red: '#C0392B',
-  blue: '#1A5FA8',
-  green: '#1A7A4A',
-  amber: '#D4870A',
-  ink: '#18171A',
+  red: '#B3261E',
+  blue: '#0B5E3F',
+  green: '#16794A',
+  // Used as text on white and behind white text, so the deep gold.
+  amber: '#7A5200',
+  ink: '#15201A',
 }
 export function resolveAccent(name: string): string {
   return ACCENT_MAP[name] || ACCENT_MAP.red

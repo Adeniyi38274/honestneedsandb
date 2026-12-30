@@ -1,0 +1,45 @@
+/* Full-page states: not found, no access, something broke. */
+.page { min-height: calc(100dvh - var(--header-h)); display: grid; place-items: center; padding: 40px clamp(20px, 5vw, 64px); background: #fff; }
+.inner { width: 100%; max-width: 1040px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 48px 72px; align-items: center; }
+.copy h1 { margin: 0; font-size: clamp(2.5rem, 5.4vw, 4.5rem); line-height: 1; letter-spacing: -0.045em; }
+.copy p { margin: 20px 0 0; max-width: 30em; font-size: 1.125rem; color: var(--color-muted-text); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.help { font-size: 1rem !important; }
+.help a { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+/* Three sheets standing in space; the front one carries the sign. */
+.scene { position: relative; height: 380px; perspective: 1300px; }
+.sheets { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; animation: sway 9s ease-in-out infinite alternate; }
+@keyframes sway { from { transform: rotateX(8deg) rotateY(-34deg); } to { transform: rotateX(8deg) rotateY(-10deg); } }
+.sheet { position: absolute; left: -115px; top: -150px; width: 230px; height: 300px; border-radius: 20px; }
+.sheet:nth-child(1) { background: var(--color-primary-bg); transform: translate3d(-84px, -14px, -150px) rotateZ(-9deg); }
+.sheet:nth-child(2) { background: var(--color-accent); transform: translate3d(76px, 10px, -70px) rotateZ(7deg); }
+.sheet:nth-child(3) { display: grid; place-items: center; align-content: center; gap: 8px; background: var(--color-primary); color: #fff; box-shadow: 0 40px 50px -24px rgba(7, 64, 41, 0.6); transform: translateZ(30px); }
+.sheet strong { font-family: var(--font-heading); font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -0.05em; }
+.sheet svg { width: 92px; height: 92px; stroke-width: 1.5; }
+
+.detail { margin-top: 24px !important; padding: 16px; border-radius: 12px; background: var(--color-error-bg); color: var(--color-error-dark) !important; font-size: 0.9375rem !important; overflow-wrap: anywhere; }
+
+/* Loading: the same sheets, dealt in turn */
+.loading { display: grid; place-items: center; align-content: center; gap: 28px; min-height: calc(100dvh - var(--header-h)); }
+.waiting { max-width: 30ch; padding: 0 20px; font-size: 18px; line-height: 1.5; text-align: center; color: var(--color-text); }
+.deck { position: relative; width: 60px; height: 78px; perspective: 500px; }
+.deck i { position: absolute; inset: 0; border-radius: 10px; transform-origin: 50% 100%; animation: deal 1.5s var(--ease-out) infinite; }
+.deck i:nth-child(1) { background: var(--color-primary-bg); }
+.deck i:nth-child(2) { background: var(--color-accent); animation-delay: 0.16s; }
+.deck i:nth-child(3) { background: var(--color-primary); animation-delay: 0.32s; }
+@keyframes deal { 0% { transform: rotateX(-88deg); } 45%, 70% { transform: none; } 100% { transform: rotateX(88deg); } }
+
+@media (max-width: 760px) {
+  .page { place-items: start stretch; padding-top: 12px; }
+  .inner { grid-template-columns: 1fr; gap: 4px; }
+  .scene { order: -1; height: 300px; }
+  .sheets { scale: 0.76; }
+  .actions > * { flex: 1 1 auto; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheets { animation: none; transform: rotateX(8deg) rotateY(-22deg); }
+  .deck i { animation: none; }
+  .deck i:nth-child(1) { transform: translate(-14px, -6px) rotate(-8deg); }
+  .deck i:nth-child(2) { transform: translate(12px, -3px) rotate(6deg); }
+}

@@ -129,9 +129,9 @@ export const SharersPayoutsCard: React.FC<SharersPayoutsCardProps> = ({
 
   const handleClick = () => {
     if (campaignId) {
-      router.push(`/creator/sharers-payouts?campaignId=${campaignId}`)
+      router.push(`/sharers-payouts/${campaignId}`)
     } else {
-      router.push('/creator/dashboard')
+      router.push('/dashboard')
     }
   }
 

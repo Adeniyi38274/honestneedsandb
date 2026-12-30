@@ -91,6 +91,7 @@ export interface OwnBusinessProfile extends BusinessProfile {
   contact_email: string
   contact_phone: string
   status: 'active' | 'hidden' | 'suspended'
+  suspended_reason: string | null
   verification: BusinessVerificationSubmission | null
 }
 
@@ -135,6 +136,11 @@ export interface AssetRef {
   url: string
   public_id: string
 }
+/** An official paper. It's private, so it has no address. */
+export interface PaperRef {
+  public_id: string
+  format: string
+}
 
 // ── BU-03: Analytics ───────────────────────────────────────────────────
 
@@ -148,7 +154,7 @@ export interface BusinessAnalytics {
     applications_by_status: Record<string, number>
     total_hours_logged: number
   }
-  giveaways: { count: number; total_entries: number; total_value_cents: number }
+  giveaways: { count: number; total_entries: number; prizes_sent: number; total_value_cents: number }
   profile_views: number
 }
 
@@ -161,7 +167,7 @@ export interface CsrReport {
     is_verified: boolean
     mission_statement: string
   }
-  period: { from: string; to: string }
+  period: { from: string | null; to: string }
   generated_at: string
   summary: {
     total_contribution_cents: number
@@ -169,6 +175,7 @@ export interface CsrReport {
     campaigns_sponsored: number
     sponsorship_cents: number
     giveaways_donated: number
+    prizes_sent: number
     giveaway_value_cents: number
     giveaway_entrants_reached: number
     volunteers_engaged: number
@@ -187,10 +194,8 @@ export const BUSINESS_DOCUMENT_TYPES = [
 ] as const
 export type BusinessDocumentType = (typeof BUSINESS_DOCUMENT_TYPES)[number]
 
-export interface BusinessVerificationDocInput {
+export interface BusinessVerificationDocInput extends PaperRef {
   document_type: BusinessDocumentType
-  url: string
-  public_id?: string
 }
 
 export interface BusinessVerificationPayload {
@@ -206,7 +211,6 @@ export interface BusinessVerificationSubmission {
   user_id: string
   legal_business_name: string
   registration_number: string | null
-  tax_id: string | null
   documents: { document_type: BusinessDocumentType }[]
   status: 'pending' | 'approved' | 'rejected' | 'needs_more_info'
   review_notes: string | null
@@ -221,12 +225,13 @@ export type ReviewDecision = 'approve' | 'reject' | 'needs_more_info'
  *  document objects keep their (private) URLs so reviewers can open them. */
 export interface AdminBusinessVerification {
   _id: string
-  business_id: { _id: string; business_name: string; slug: string; industry: BusinessIndustry } | string
+  business_id: { _id: string; business_name: string; slug: string; industry: BusinessIndustry; status: OwnBusinessProfile['status'] } | string
   user_id: { _id: string; display_name?: string; username?: string; email?: string } | string
   legal_business_name: string
   registration_number: string | null
   tax_id: string | null
-  documents: { document_type: BusinessDocumentType; url?: string; public_id?: string | null }[]
+  /** The links stop working after ten minutes. */
+  documents: { document_type: BusinessDocumentType; url?: string | null; format?: string | null }[]
   status: 'pending' | 'approved' | 'rejected' | 'needs_more_info'
   review_notes: string | null
   rejection_reason: string | null
@@ -269,6 +274,7 @@ export interface VolunteerOpportunity {
   start_date: string | null
   end_date: string | null
   status: 'open' | 'closed' | 'expired'
+  is_full: boolean
   applications_count: number
   created_at: string
   business?: Pick<BusinessProfile, 'business_name' | 'slug' | 'logo_url' | 'is_verified'> & { _id?: string }
@@ -357,6 +363,8 @@ export interface BusinessGiveaway {
   business?: Pick<BusinessProfile, 'business_name' | 'slug' | 'logo_url' | 'is_verified'> & { _id?: string }
   /** Viewer-specific flags, present only on the authenticated detail view. */
   has_entered?: boolean
+  /** What a member has to do before they can enter. */
+  entry_block?: 'verify' | 'give' | null
   is_owner?: boolean
 }
 
@@ -405,7 +413,5 @@ export interface ClaimFulfilmentPayload {
 }
 
 export interface DrawResult {
-  giveaway: BusinessGiveaway
-  winners: { claim_id: string; winner_id: string; status: string }[]
-  seed: string
+  winners: { claim_id: string; status: string }[]
 }

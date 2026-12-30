@@ -2,6 +2,9 @@
 
 import { useRef, useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { Volume2, VolumeX } from 'lucide-react';
+import { useTucked } from './layout/useTucked';
+import s from './layout/floating.module.css';
 
 export default function BackgroundMusicPlayer() {
   const audioRef = useRef(null);
@@ -9,11 +12,12 @@ export default function BackgroundMusicPlayer() {
   const [isMuted, setIsMuted] = useState(true);
   const [hasInteracted, setHasInteracted] = useState(false);
   const pathname = usePathname();
+  const tucked = useTucked();
 
   // The chat composer lives at the bottom-right of /messages and this floating
   // button covered its send button (user-reported). Keep the <audio> mounted so
   // music continues seamlessly across navigation — only the button hides.
-  const hideButton = pathname?.startsWith('/messages');
+  const hideButton = pathname?.startsWith('/messages') || pathname?.startsWith('/admin');
 
   useEffect(() => {
     // Restore user preference from localStorage
@@ -106,69 +110,19 @@ export default function BackgroundMusicPlayer() {
       />
 
       {!hideButton && (
-      <button
-        id="hn-music-btn"
-        onClick={toggleMute}
-        aria-label={isMuted ? 'Unmute background music' : 'Mute background music'}
-        title={isMuted ? 'Click to play music' : 'Click to mute'}
-        style={{
-          position: 'fixed',
-          bottom: '24px',
-          right: '24px',
-          zIndex: 9999,
-          width: '48px',
-          height: '48px',
-          borderRadius: '9999px',
-          border: '1px solid rgba(255,255,255,0.15)',
-          background: 'rgba(0,0,0,0.75)',
-          backdropFilter: 'blur(8px)',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
-          cursor: 'pointer',
-          fontSize: '20px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          transition: 'transform 0.2s ease, filter 0.2s ease',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.transform = 'scale(1.1)';
-          e.currentTarget.style.filter = 'brightness(1.2)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.transform = 'scale(1)';
-          e.currentTarget.style.filter = 'brightness(1)';
-        }}
-      >
-        {isMuted ? '🔇' : '🔊'}
-      </button>
+        <button
+          type="button"
+          id="hn-music-btn"
+          className={`${s.round} ${s.music}`}
+          onClick={toggleMute}
+          aria-label={isMuted ? 'Play background music' : 'Mute background music'}
+          title={isMuted ? 'Play background music' : 'Mute background music'}
+          data-playing={!isMuted}
+          data-tucked={tucked}
+        >
+          {isMuted ? <VolumeX size={22} /> : <Volume2 size={22} />}
+        </button>
       )}
-
-      {/* Pulse ring animation when playing */}
-      {!hideButton && !isMuted && (
-        <div
-          id="hn-music-pulse"
-          aria-hidden="true"
-          style={{
-            position: 'fixed',
-            bottom: '24px',
-            right: '24px',
-            zIndex: 9998,
-            width: '48px',
-            height: '48px',
-            borderRadius: '9999px',
-            border: '2px solid rgba(255,255,255,0.4)',
-            animation: 'hn-pulse 2s ease-out infinite',
-            pointerEvents: 'none',
-          }}
-        />
-      )}
-
-      <style>{`
-        @keyframes hn-pulse {
-          0%   { transform: scale(1);    opacity: 0.8; }
-          100% { transform: scale(1.6);  opacity: 0;   }
-        }
-      `}</style>
     </>
   );
 }

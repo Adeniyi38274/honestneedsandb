@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { getApiErrorMessage } from '@/lib/api'
 import { toast } from 'react-toastify'
 import * as sweepstakesService from '../services/simpleSweepstakesService'
 import type {
@@ -35,7 +36,6 @@ export function useCurrentSweepstakes() {
     queryFn: () => sweepstakesService.getCurrentSweepstakes(),
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: 2,
   })
 }
 
@@ -49,7 +49,6 @@ export function useAllSweepstakes() {
     queryFn: () => sweepstakesService.getAllSweepstakes(),
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: 2,
   })
 }
 
@@ -64,7 +63,6 @@ export function useCheckWinner(sweepstakesId: string | null) {
     enabled: !!sweepstakesId,
     staleTime: 1 * 60 * 1000, // 1 minute
     gcTime: 5 * 60 * 1000, // 5 minutes
-    retry: 1,
   })
 }
 
@@ -80,24 +78,15 @@ export function useClaimPrize() {
       paymentDetails: PrizeClaimRequest
     }) => sweepstakesService.claimPrize(sweepstakesId, paymentDetails),
     onSuccess: (response, variables) => {
-      toast.success('✅ Prize claim submitted successfully!', {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'claim-prize-success',
-      })
+      toast.success('Your claim has been sent')
 
       // Invalidate winner check to reflect new claim status
       queryClient.invalidateQueries({
         queryKey: sweepstakesKeys.winner(variables.sweepstakesId),
       })
     },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to claim prize'
-      toast.error(`❌ ${message}`, {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'claim-prize-error',
-      })
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'Your claim wasn’t sent. Try again.'))
     },
   })
 }
@@ -106,66 +95,7 @@ export function useClaimPrize() {
 // ADMIN HOOKS
 // ============================================
 
-/**
- * Create new sweepstakes mutation
- */
-export function useCreateSweepstakes() {
-  const queryClient = useQueryClient()
 
-  return useMutation({
-    mutationFn: ({ month, prizeAmount }: { month: string; prizeAmount: number }) =>
-      sweepstakesService.createSweepstakes(month, prizeAmount),
-    onSuccess: () => {
-      toast.success('✅ Sweepstakes created successfully!', {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'create-sweepstakes-success',
-      })
-
-      // Invalidate current sweepstakes to refresh
-      queryClient.invalidateQueries({ queryKey: sweepstakesKeys.current() })
-    },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to create sweepstakes'
-      toast.error(`❌ ${message}`, {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'create-sweepstakes-error',
-      })
-    },
-  })
-}
-
-/**
- * Select winner mutation
- */
-export function useSelectWinner(sweepstakesId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (options: { winnerId?: string } | { randomSelection: boolean }) =>
-      sweepstakesService.selectWinner(sweepstakesId, options),
-    onSuccess: () => {
-      toast.success('✅ Winner selected successfully!', {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'select-winner-success',
-      })
-
-      // Invalidate related queries
-      queryClient.invalidateQueries({ queryKey: sweepstakesKeys.current() })
-      queryClient.invalidateQueries({ queryKey: sweepstakesKeys.claims(sweepstakesId) })
-    },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to select winner'
-      toast.error(`❌ ${message}`, {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'select-winner-error',
-      })
-    },
-  })
-}
 
 /**
  * Get claims for sweepstakes (admin)
@@ -177,69 +107,22 @@ export function useClaimsForSweepstakes(sweepstakesId: string) {
     enabled: !!sweepstakesId,
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: 1,
   })
 }
 
-/**
- * Approve claim mutation
- */
-export function useApproveClaim(sweepstakesId: string) {
+/** What staff can do with a draw. Each one refreshes every list of draws and claims. */
+export function useSweepstakesActions() {
   const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({ claimId, adminNotes }: { claimId: string; adminNotes?: string }) =>
-      sweepstakesService.approveClaim(sweepstakesId, claimId, { adminNotes }),
-    onSuccess: () => {
-      toast.success('✅ Claim approved successfully!', {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'approve-claim-success',
-      })
-
-      // Invalidate claims
-      queryClient.invalidateQueries({ queryKey: sweepstakesKeys.claims(sweepstakesId) })
-    },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to approve claim'
-      toast.error(`❌ ${message}`, {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'approve-claim-error',
-      })
-    },
-  })
-}
-
-/**
- * Reject claim mutation
- */
-export function useRejectClaim(sweepstakesId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({ claimId, rejectionReason, adminNotes }: {
-      claimId: string
-      rejectionReason: string
-      adminNotes?: string
-    }) => sweepstakesService.rejectClaim(sweepstakesId, claimId, { rejectionReason, adminNotes }),
-    onSuccess: () => {
-      toast.success('✅ Claim rejected successfully!', {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'reject-claim-success',
-      })
-
-      // Invalidate claims
-      queryClient.invalidateQueries({ queryKey: sweepstakesKeys.claims(sweepstakesId) })
-    },
-    onError: (error: any) => {
-      const message = error.response?.data?.message || 'Failed to reject claim'
-      toast.error(`❌ ${message}`, {
-        position: 'top-right',
-        autoClose: 5000,
-        toastId: 'reject-claim-error',
-      })
-    },
-  })
+  const then = async (work: Promise<unknown>) => {
+    await work
+    await queryClient.invalidateQueries({ queryKey: sweepstakesKeys.all })
+  }
+  return {
+    create: (month: string, prizeCents: number) => then(sweepstakesService.createSweepstakes(month, prizeCents)),
+    draw: (id: string) => then(sweepstakesService.selectWinner(id)),
+    approve: (id: string, claimId: string) => then(sweepstakesService.approveClaim(id, claimId)),
+    reject: (id: string, claimId: string, rejectionReason: string, final = false) => then(sweepstakesService.rejectClaim(id, claimId, { rejectionReason, final })),
+    paid: (id: string, claimId: string) => then(sweepstakesService.markClaimPaid(id, claimId)),
+    cancel: (id: string) => then(sweepstakesService.cancelSweepstakes(id)),
+  }
 }

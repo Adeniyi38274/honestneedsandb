@@ -26,6 +26,7 @@ interface Props {
   muted?: boolean
   width?: number | string
   height?: number | string
+  onPlay?: () => void
 }
 
 function supportsNativeHls(video: HTMLVideoElement) {
@@ -42,6 +43,7 @@ export default function VideoPlayer({
   muted = false,
   width = '100%',
   height,
+  onPlay,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
@@ -66,6 +68,13 @@ export default function VideoPlayer({
         const Hls: any = (mod as any).default || mod
         if (Hls && Hls.isSupported()) {
           hls = new Hls({ enableWorker: true, lowLatencyMode: false })
+          // A stream that can't be played would leave a black box; use the plain file instead.
+          hls.on(Hls.Events.ERROR, (_event: unknown, problem: { fatal?: boolean }) => {
+            if (!problem.fatal || destroyed) return
+            hls.destroy()
+            hls = null
+            if (mp4Url) el.src = mp4Url
+          })
           hls.loadSource(hlsUrl)
           hls.attachMedia(el)
         } else if (mp4Url) {
@@ -87,6 +96,7 @@ export default function VideoPlayer({
     <video
       ref={videoRef}
       controls
+      onPlay={onPlay}
       preload="metadata"
       autoPlay={autoPlay}
       muted={muted || autoPlay}

@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { messageKeys } from '@/api/hooks/useMessaging'
 import { notificationKeys } from '@/api/hooks/useNotifications'
+import { useAuthStore } from '@/store/authStore'
 import { useMessagingUiStore } from '@/store/messagingUiStore'
 import type {
   WsFrame,
   NewMessageFrame,
+  MessageChangedFrame,
   MessagesReadFrame,
   Message,
   Paginated,
@@ -31,8 +33,7 @@ let currentToken: string | null = null
 let reconnectAttempts = 0
 let pingTimer: ReturnType<typeof setInterval> | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-let intentionalClose = false
-const openListeners = new Set<(open: boolean) => void>()
+const openListeners = new Set<() => void>()
 // Listeners notified for every inbound user-facing notification frame (bell UX:
 // toast / sound / browser notification). Registered via subscribeToNotifications.
 const notificationListeners = new Set<(n: IncomingNotification) => void>()
@@ -48,6 +49,8 @@ export interface IncomingNotification {
   action_url?: string | null
   data?: Record<string, unknown>
   created_at?: string
+  /** Quiet hours: it joins the list without a pop-up or a sound. */
+  quiet?: boolean
 }
 
 /**
@@ -74,9 +77,8 @@ function resolveWsBase(): string {
   return root.replace(/^http/, 'ws')
 }
 
-function notifyOpen(open: boolean) {
-  openListeners.forEach((l) => l(open))
-}
+const notifyOpen = () => openListeners.forEach((l) => l())
+const isOpen = () => ws?.readyState === WebSocket.OPEN
 
 function startPing() {
   stopPing()
@@ -98,6 +100,7 @@ function handleFrame(frame: WsFrame, qc: QueryClient) {
   switch (frame.type) {
     case 'new_message': {
       const m = frame.data as NewMessageFrame
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       qc.setQueryData(messageKeys.thread(m.conversation_id), (old: any) => {
         if (!old) return old
         const exists = old.pages.some((p: Paginated<Message>) =>
@@ -130,16 +133,37 @@ function handleFrame(frame: WsFrame, qc: QueryClient) {
 
     case 'messages_read': {
       const r = frame.data as MessagesReadFrame
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       qc.setQueryData(messageKeys.thread(r.conversation_id), (old: any) => {
         if (!old) return old
         const pages = old.pages.map((p: Paginated<Message>) => ({
           ...p,
           data: p.data.map((m) =>
-            m.sender_id === r.read_by ? m : { ...m, read: true, _status: 'read' as const }
+            m.sender_id === r.read_by || m._status === 'sending' ? m : { ...m, read: true, _status: 'read' as const }
           ),
         }))
         return { ...old, pages }
       })
+      break
+    }
+
+    case 'message_changed': {
+      const c = frame.data as MessageChangedFrame
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      qc.setQueryData(messageKeys.thread(c.conversation_id), (old: any) =>
+        old && {
+          ...old,
+          pages: old.pages.map((p: Paginated<Message>) => ({
+            ...p,
+            data: c.deleted
+              ? p.data.filter((m) => m.message_id !== c.message_id)
+              : p.data.map((m) => (m.message_id === c.message_id ? { ...m, body: c.body ?? m.body, edited: true } : m)),
+          })),
+        }
+      )
+      qc.invalidateQueries({ queryKey: messageKeys.conversations() })
+      qc.invalidateQueries({ queryKey: messageKeys.unread() })
+      if (c.deleted) qc.invalidateQueries({ queryKey: notificationKeys.all })
       break
     }
 
@@ -195,55 +219,79 @@ function handleFrame(frame: WsFrame, qc: QueryClient) {
   }
 }
 
+let missed = false // The line dropped, so something may have arrived meanwhile
+
+function disconnect() {
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  reconnectTimer = null
+  stopPing()
+  const old = ws
+  ws = null
+  currentToken = null
+  reconnectAttempts = 0
+  missed = false
+  old?.close()
+  notifyOpen()
+}
+
 function connect(token: string, qc: QueryClient) {
   currentToken = token
-  intentionalClose = false
-  const url = `${resolveWsBase()}/api/notifications?token=${encodeURIComponent(token)}`
-  ws = new WebSocket(url)
+  const socket = new WebSocket(`${resolveWsBase()}/api/notifications?token=${encodeURIComponent(token)}`)
+  ws = socket
 
-  ws.onopen = () => {
+  socket.onopen = () => {
+    if (ws !== socket) return
     reconnectAttempts = 0
-    notifyOpen(true)
+    notifyOpen()
     startPing()
+    // Nothing is sent twice, so read whatever came in while we were away.
+    if (missed) {
+      qc.invalidateQueries({ queryKey: messageKeys.all })
+      qc.invalidateQueries({ queryKey: notificationKeys.all })
+    }
+    missed = false
   }
-  ws.onmessage = (event) => {
+  socket.onmessage = (event) => {
+    if (ws !== socket) return
     try {
       handleFrame(JSON.parse(event.data) as WsFrame, qc)
     } catch {
       /* ignore non-JSON frames */
     }
   }
-  ws.onclose = () => {
-    notifyOpen(false)
+  socket.onclose = (event) => {
+    if (ws !== socket) return // An older line, already replaced
+    notifyOpen()
     stopPing()
-    if (!intentionalClose) {
-      const delay = Math.min(RECONNECT_BASE * 2 ** reconnectAttempts, RECONNECT_MAX)
-      reconnectAttempts += 1
-      if (reconnectTimer) clearTimeout(reconnectTimer)
-      reconnectTimer = setTimeout(() => connect(token, qc), delay)
-    }
+    missed = true
+    const delay = Math.min(RECONNECT_BASE * 2 ** reconnectAttempts, RECONNECT_MAX)
+    reconnectAttempts += 1
+    retry(qc, event.code === 1008 ? token : null, delay)
   }
-  ws.onerror = () => {
-    ws?.close()
-  }
+  socket.onerror = () => socket.close()
+}
+
+/** Try again with whichever login is current. One the server refused isn't used twice. */
+function retry(qc: QueryClient, refused: string | null, delay: number) {
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null
+    const token = localStorage.getItem('auth_token')
+    if (!token) return disconnect()
+    if (token === refused) return retry(qc, refused, RECONNECT_MAX)
+    connect(token, qc)
+  }, delay)
 }
 
 function ensureConnection(token: string, qc: QueryClient) {
-  if (
-    ws &&
-    currentToken === token &&
-    (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)
-  ) {
-    return
-  }
-  // Token changed (e.g. re-login): tear down the old socket first.
-  if (ws && currentToken !== token) {
-    intentionalClose = true
-    ws.close()
-    ws = null
-  }
+  // Open, opening, or already waiting to try again with this login.
+  if (currentToken === token && (reconnectTimer || (ws && ws.readyState <= WebSocket.OPEN))) return
+  if (currentToken !== token) disconnect()
   connect(token, qc)
 }
+
+// Logging out ends the line at once, so nothing private reaches the next person.
+if (typeof window !== 'undefined') useAuthStore.subscribe((state, before) => before.isAuthenticated && !state.isAuthenticated && disconnect())
 
 /** Send a raw frame over the shared socket. Returns false if not connected. */
 export function sendSocketFrame(obj: Record<string, unknown>): boolean {
@@ -254,37 +302,23 @@ export function sendSocketFrame(obj: Record<string, unknown>): boolean {
   return false
 }
 
+const watchOpen = (tell: () => void) => {
+  openListeners.add(tell)
+  return () => void openListeners.delete(tell)
+}
+
 export function useMessagingSocket() {
   const qc = useQueryClient()
-  const [connected, setConnected] = useState(false)
+  const connected = useSyncExternalStore(watchOpen, isOpen, () => false)
 
+  // The line stays open when this leaves the screen, because others share it.
   useEffect(() => {
-    if (typeof window === 'undefined') return
     const token = localStorage.getItem('auth_token')
-    if (!token) return
-
-    ensureConnection(token, qc)
-    setConnected(ws?.readyState === WebSocket.OPEN)
-
-    const onOpen = (open: boolean) => setConnected(open)
-    openListeners.add(onOpen)
-    return () => {
-      openListeners.delete(onOpen)
-      // NOTE: we intentionally keep the shared socket open across unmounts so
-      // other consumers keep receiving realtime updates. It is torn down only
-      // on token change (re-login).
-    }
+    if (token) ensureConnection(token, qc)
   }, [qc])
 
   const sendTyping = useCallback(
-    (toUserId: string, conversationId: string, isTyping: boolean) => {
-      sendSocketFrame({
-        type: 'typing',
-        to_user_id: toUserId,
-        conversation_id: conversationId,
-        is_typing: isTyping,
-      })
-    },
+    (conversationId: string, isTyping: boolean) => sendSocketFrame({ type: 'typing', conversation_id: conversationId, is_typing: isTyping }),
     []
   )
 

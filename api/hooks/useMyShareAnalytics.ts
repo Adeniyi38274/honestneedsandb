@@ -4,11 +4,13 @@ import { apiClient } from '@/lib/api'
 interface UserShare {
   shareId: string
   campaignId: string
-  campaignTitle: string
+  campaignTitle: string | null
   channel: string
-  is_paid: boolean
-  reward_amount: number // in cents
-  status: 'completed' | 'pending_verification' | 'verified' | 'pending'
+  /** Goes in the link as ?ref=, so gifts are credited to the person who shared. */
+  referralCode: string | null
+  clicks: number
+  gifts: number
+  reward_amount: number // cents earned through this link
   createdAt: string
 }
 
@@ -55,11 +57,10 @@ export function useMyShares(page: number = 1, limit: number = 25) {
         })
         return response.data
       } catch (error: any) {
-        console.error('Failed to fetch user shares:', error)
         throw error
       }
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 30 * 1000,
     gcTime: 15 * 60 * 1000, // 15 minutes
   })
 }
@@ -78,7 +79,6 @@ export function useMyReferralPerformance(page: number = 1, limit: number = 25) {
         })
         return response.data
       } catch (error: any) {
-        console.error('Failed to fetch referral performance:', error)
         // Return empty data if endpoint doesn't exist
         return {
           totalReferrals: 0,
@@ -89,7 +89,7 @@ export function useMyReferralPerformance(page: number = 1, limit: number = 25) {
         }
       }
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 30 * 1000,
     gcTime: 15 * 60 * 1000, // 15 minutes
   })
 }

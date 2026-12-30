@@ -1,114 +1,100 @@
 'use client'
 
-import React, { useEffect } from 'react'
+import React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import styled from 'styled-components'
-import { COLORS, BORDER_RADIUS, SHADOWS, SPACING, TRANSITIONS } from '@/styles/tokens'
+import { X } from 'lucide-react'
+import styled, { keyframes } from 'styled-components'
+import { brand, SHADOWS } from '@/styles/tokens'
+
+/**
+ * A dialog that folds open on larger screens and slides up as a sheet on
+ * phones. Radix handles focus, Escape and holding the page still.
+ */
+const fade = keyframes`from { opacity: 0; }`
+const foldOpen = keyframes`from { opacity: 0; transform: perspective(1200px) translateY(24px) rotateX(-18deg); }`
+const slideUp = keyframes`from { transform: translateY(100%); }`
 
 const Overlay = styled(Dialog.Overlay)`
   position: fixed;
   inset: 0;
-  background-color: ${COLORS.OVERLAY};
-  animation: fadeIn ${TRANSITIONS.BASE};
-  z-index: 99;
+  z-index: 10010;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow-y: auto;
+  background: rgba(21, 32, 26, 0.6);
+  animation: ${fade} 0.2s ease-out;
 
-  @keyframes fadeIn {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
+  @media (max-width: 640px) {
+    place-items: end stretch;
+    padding: 40px 0 0;
   }
 `
 
 const Content = styled(Dialog.Content)`
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  background-color: ${COLORS.SURFACE};
-  border-radius: ${BORDER_RADIUS.LG};
+  position: relative;
+  width: min(600px, 100%);
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: #fff;
   box-shadow: ${SHADOWS.XL};
-  animation: slideIn ${TRANSITIONS.BASE};
-  z-index: 100;
-  max-height: 85vh;
-  overflow-y: auto;
-  max-width: min(90vw, 600px);
-  width: 100%;
+  transform-origin: 50% 100%;
+  animation: ${foldOpen} 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  &:focus { outline: none; }
 
   @media (max-width: 640px) {
-    max-width: min(95vw, 100%);
-    max-height: 90vh;
+    width: 100%;
+    max-height: calc(100dvh - 40px);
+    border-radius: 22px 22px 0 0;
+    animation-name: ${slideUp};
   }
-
-  @keyframes slideIn {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -48%);
-    }
-    to {
-      opacity: 1;
-      transform: translate(-50%, -50%);
-    }
-  }
-
-  &:focus {
-    outline: none;
-  }
+  @media (prefers-reduced-motion: reduce) { animation: none; }
 `
 
 const Header = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: ${SPACING[6]};
-  border-bottom: 1px solid ${COLORS.BORDER};
+  gap: 16px;
+  padding: 18px 16px 6px 24px;
 `
 
 const Title = styled(Dialog.Title)`
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: ${COLORS.TEXT};
   margin: 0;
+  font-size: 1.5rem;
 `
 
-const CloseButton = styled.button`
-  background: none;
-  border: none;
+const Close = styled(Dialog.Close)`
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 12px;
+  background: ${brand.mist};
+  color: ${brand.ink};
   cursor: pointer;
-  color: ${COLORS.MUTED_TEXT};
-  font-size: 24px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: ${BORDER_RADIUS.MD};
-  transition: all ${TRANSITIONS.BASE};
-
-  &:hover {
-    background-color: ${COLORS.DISABLED};
-    color: ${COLORS.TEXT};
-  }
-
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY};
-    outline-offset: 2px;
-  }
+  &:hover { background: #d3e5d9; }
 `
 
 const Body = styled.div`
-  padding: ${SPACING[6]};
+  padding: 14px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 `
 
 const Footer = styled.div`
   display: flex;
-  gap: ${SPACING[3]};
   justify-content: flex-end;
-  padding: ${SPACING[6]};
-  border-top: 1px solid ${COLORS.BORDER};
+  gap: 12px;
+  padding: 16px 24px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid ${brand.line};
+
+  @media (max-width: 640px) { > * { flex: 1; } }
 `
 
 export interface ModalProps {
@@ -121,46 +107,24 @@ export interface ModalProps {
 }
 
 export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(
-  ({ isOpen, onClose, title, children, footer, className }, ref) => {
-    // Handle escape key
-    useEffect(() => {
-      const handleEscape = (event: KeyboardEvent) => {
-        if (event.key === 'Escape' && isOpen) {
-          onClose()
-        }
-      }
-
-      if (isOpen) {
-        document.addEventListener('keydown', handleEscape)
-        document.body.style.overflow = 'hidden'
-      }
-
-      return () => {
-        document.removeEventListener('keydown', handleEscape)
-        document.body.style.overflow = 'unset'
-      }
-    }, [isOpen, onClose])
-
-    return (
-      <Dialog.Root open={isOpen} onOpenChange={onClose}>
-        <Dialog.Portal>
-          <Overlay onClick={onClose} />
-          <Content ref={ref} className={className}>
-            {title && (
-              <Header>
-                <Title>{title}</Title>
-                <Dialog.Close asChild>
-                  <CloseButton aria-label="Close modal">×</CloseButton>
-                </Dialog.Close>
-              </Header>
-            )}
+  ({ isOpen, onClose, title, children, footer, className }, ref) => (
+    <Dialog.Root open={isOpen} onOpenChange={(next) => !next && onClose()}>
+      <Dialog.Portal>
+        <Overlay>
+          <Content ref={ref} className={className} aria-describedby={undefined}>
+            <Header>
+              {title ? <Title>{title}</Title> : <Dialog.Title className="sr-only">Dialog</Dialog.Title>}
+              <Close aria-label="Close">
+                <X size={22} />
+              </Close>
+            </Header>
             <Body>{children}</Body>
             {footer && <Footer>{footer}</Footer>}
           </Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-    )
-  }
+        </Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
 )
 
 Modal.displayName = 'Modal'

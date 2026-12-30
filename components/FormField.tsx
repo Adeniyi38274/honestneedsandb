@@ -12,7 +12,7 @@ const FormFieldWrapper = styled.div`
 `
 
 const StyledLabel = styled.label`
-  font-size: ${TYPOGRAPHY.SIZE_SM};
+  font-size: ${TYPOGRAPHY.SIZE_BASE};
   font-weight: ${TYPOGRAPHY.WEIGHT_SEMIBOLD};
   color: ${COLORS.TEXT};
   margin-bottom: ${SPACING[2]};
@@ -29,10 +29,11 @@ interface StyledInputProps {
 }
 
 const StyledInput = styled.input<StyledInputProps>`
-  padding: ${SPACING[2]} ${SPACING[3]};
+  min-height: 50px;
+  padding: 10px 14px;
   font-size: ${TYPOGRAPHY.SIZE_BASE};
   font-family: ${TYPOGRAPHY.FONT_BODY};
-  border: 2px solid ${COLORS.BORDER};
+  border: 1.5px solid ${COLORS.DIVIDER};
   border-radius: ${BORDER_RADIUS.MD};
   background-color: ${COLORS.SURFACE};
   color: ${COLORS.TEXT};
@@ -73,15 +74,16 @@ const StyledInput = styled.input<StyledInputProps>`
 `
 
 const StyledTextarea = styled.textarea<StyledInputProps>`
-  padding: ${SPACING[2]} ${SPACING[3]};
+  min-height: 50px;
+  padding: 10px 14px;
   font-size: ${TYPOGRAPHY.SIZE_BASE};
   font-family: ${TYPOGRAPHY.FONT_BODY};
-  border: 2px solid ${COLORS.BORDER};
+  border: 1.5px solid ${COLORS.DIVIDER};
   border-radius: ${BORDER_RADIUS.MD};
   background-color: ${COLORS.SURFACE};
   color: ${COLORS.TEXT};
   transition: all ${TRANSITIONS.BASE};
-  min-height: 120px;
+  min-height: 128px;
   resize: vertical;
 
   &::placeholder {
@@ -193,7 +195,7 @@ export const FormField = React.forwardRef<HTMLInputElement, FormFieldProps>(
             {...props}
           />
         )}
-        {error && <ErrorMessage id={`${inputId}-error`}>{error}</ErrorMessage>}
+        {error && <ErrorMessage id={`${inputId}-error`} role="alert">{error}</ErrorMessage>}
         {!error && helperText && <HelperText id={`${inputId}-helper`}>{helperText}</HelperText>}
       </FormFieldWrapper>
     )

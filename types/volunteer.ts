@@ -112,6 +112,7 @@ export interface VolunteerProfile {
   badges: string[]
   status: 'active' | 'inactive' | 'suspended'
   joined_date: string
+  hope_responder?: Partial<HopeResponderEnrollment> | null
   user?: {
     display_name?: string
     profile_picture?: string
@@ -489,23 +490,28 @@ export interface ResponderEntry {
 
 export interface HopeResponderRequest {
   _id: string
-  requester_id: string
+  /** Sent only to the person asking, people who said they'll come, and staff. */
+  requester_id?: string | { _id: string; display_name?: string; username?: string; profile_picture?: string }
   campaign_id?: string | null
   title: string
   description: string
   category: HopeResponderCategory
   urgency: UrgencyLevel
+  /** Rounded to about a kilometer until the viewer says they'll come. */
   location: { type: 'Point'; coordinates: [number, number] }
-  address_text: string
+  address_text?: string
   city: string
   responders_needed: number
   responders: ResponderEntry[]
   status: RequestStatus
-  contact_phone: string
-  contact_method: 'phone' | 'inApp' | 'email'
+  contact_phone?: string
+  contact_method?: 'phone' | 'inApp' | 'email'
   expires_at?: string | null
   resolved_at?: string | null
-  notified_count: number
+  notified_count?: number
+  /** This is the viewer's own call. */
+  own?: boolean
+  coming_count?: number
   created_at: string
   /** The viewer's own responder status on this request (browse only, when authed). */
   my_status?: ResponderEntryStatus | null

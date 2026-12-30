@@ -40,24 +40,16 @@ export function getImageBaseUrl(): string {
  */
 export function normalizeImageUrl(imageUrl?: string | null): string | null {
   if (!imageUrl) {
-    console.debug('🖼️ [imageUtils] No image URL provided');
     return null
   }
 
   // Already absolute URL - return as-is
   if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-    console.debug('🖼️ [imageUtils] Absolute URL detected, using as-is', {
-      originalUrl: imageUrl,
-      isSecure: imageUrl.startsWith('https://'),
-    });
     return imageUrl
   }
 
   // Already root path - return as-is
   if (imageUrl.startsWith('/')) {
-    console.debug('🖼️ [imageUtils] Root path detected, using as-is', {
-      originalUrl: imageUrl,
-    });
     return imageUrl
   }
 
@@ -66,31 +58,13 @@ export function normalizeImageUrl(imageUrl?: string | null): string | null {
   const baseUrl = getImageBaseUrl();
   const normalizedUrl = `${baseUrl}/${imageUrl}`;
   
-  console.debug('🖼️ [imageUtils] Relative path normalized', {
-    originalUrl: imageUrl,
-    baseUrl,
-    normalizedUrl,
-    nodeEnv: process.env.NODE_ENV,
-  });
 
   // Test fetch the image to see response headers
   if (typeof window !== 'undefined') {
     fetch(normalizedUrl, { method: 'HEAD' })
       .then(response => {
-        console.debug('🖼️ [imageUtils] HEAD request successful', {
-          normalizedUrl,
-          status: response.status,
-          contentType: response.headers.get('content-type'),
-          corsOrigin: response.headers.get('access-control-allow-origin'),
-          corsCredentials: response.headers.get('access-control-allow-credentials'),
-          corsHeaders: response.headers.get('access-control-allow-headers'),
-        });
       })
       .catch(error => {
-        console.warn('⚠️ [imageUtils] HEAD request failed', {
-          normalizedUrl,
-          error: error.message,
-        });
       });
   }
 
@@ -105,7 +79,6 @@ export function getSafeImageUrl(imageUrl?: string | null): string | null {
   try {
     return normalizeImageUrl(imageUrl)
   } catch (error) {
-    console.warn('⚠️ [imageUtils] Failed to normalize image URL:', { imageUrl, error })
     return null
   }
 }

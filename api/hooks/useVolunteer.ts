@@ -108,17 +108,17 @@ export function useCreateVolunteerOffer() {
   return useMutation({
     mutationFn: (request: CreateVolunteerOfferRequest) =>
       volunteerService.createVolunteerOffer(request),
-    onSuccess: (data) => {
+    onSuccess: () => {
       // Invalidate lists and stats
       queryClient.invalidateQueries({ queryKey: volunteerKeys.myOffers() })
       queryClient.invalidateQueries({ queryKey: volunteerKeys.stats() })
       queryClient.invalidateQueries({
-        queryKey: volunteerKeys.campaignOffers(data.campaignId),
+        queryKey: volunteerKeys.all,
       })
 
       showToast({
         type: 'success',
-        message: 'Your volunteer offer has been submitted! The campaign creator will review it soon.',
+        message: 'Your offer was sent. We’ll tell you when they answer.',
       })
     },
     onError: (error: any) => {
@@ -140,13 +140,10 @@ export function useAcceptVolunteerOffer() {
   return useMutation({
     mutationFn: ({ offerId, notes }: { offerId: string; notes?: string }) =>
       volunteerService.acceptVolunteerOffer(offerId, notes),
-    onSuccess: (data) => {
+    onSuccess: () => {
       // Invalidate campaign offers and metrics
       queryClient.invalidateQueries({
-        queryKey: volunteerKeys.campaignOffers(data.campaignId),
-      })
-      queryClient.invalidateQueries({
-        queryKey: volunteerKeys.campaignMetrics(data.campaignId),
+        queryKey: volunteerKeys.all,
       })
 
       showToast({
@@ -180,13 +177,10 @@ export function useDeclineVolunteerOffer() {
       declineReason: string
       notes?: string
     }) => volunteerService.declineVolunteerOffer(offerId, declineReason, notes),
-    onSuccess: (data) => {
+    onSuccess: () => {
       // Invalidate campaign offers and metrics
       queryClient.invalidateQueries({
-        queryKey: volunteerKeys.campaignOffers(data.campaignId),
-      })
-      queryClient.invalidateQueries({
-        queryKey: volunteerKeys.campaignMetrics(data.campaignId),
+        queryKey: volunteerKeys.all,
       })
 
       showToast({
@@ -211,21 +205,18 @@ export function useCompleteVolunteerOffer() {
   const { showToast } = useToast()
 
   return useMutation({
-    mutationFn: ({ offerId, notes }: { offerId: string; notes?: string }) =>
-      volunteerService.completeVolunteerOffer(offerId, notes),
-    onSuccess: (data) => {
+    mutationFn: ({ offerId, notes, hours }: { offerId: string; notes?: string; hours?: number }) =>
+      volunteerService.completeVolunteerOffer(offerId, notes, hours),
+    onSuccess: () => {
       // Invalidate campaign offers and metrics
       queryClient.invalidateQueries({
-        queryKey: volunteerKeys.campaignOffers(data.campaignId),
-      })
-      queryClient.invalidateQueries({
-        queryKey: volunteerKeys.campaignMetrics(data.campaignId),
+        queryKey: volunteerKeys.all,
       })
       queryClient.invalidateQueries({ queryKey: volunteerKeys.stats() })
 
       showToast({
         type: 'success',
-        message: 'Volunteer offer marked as completed!',
+        message: 'Marked as done. Thank them if you can.',
       })
     },
     onError: (error: any) => {

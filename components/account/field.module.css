@@ -1,0 +1,34 @@
+.field { display: grid; gap: 8px; min-width: 0; color: #15201a; }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.top label { font-weight: 600; font-size: 17px; }
+.top a { font-weight: 500; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
+.box { position: relative; display: flex; align-items: center; }
+.box :is(input, textarea, select) { width: 100%; min-height: 56px; padding: 12px 16px; border: 2px solid #cfd9d2; border-radius: 12px; background-color: #fff; color: #15201a; font: inherit; font-size: 18px; transition: border-color 0.2s; }
+.box textarea { min-height: 132px; line-height: 1.5; }
+.box :is(input, textarea, select):hover:not(:disabled) { border-color: #93a599; }
+.box :is(input, textarea, select):focus { outline: none; border-color: #0b5e3f; box-shadow: 0 0 0 3px #e3efe7; }
+.box [aria-invalid] { border-color: #b3261e !important; }
+.box ::placeholder { color: #5f6e65; opacity: 1; }
+.box :disabled { background-color: #f4f7f3; }
+.lead { position: absolute; left: 16px; display: grid; place-items: center; color: #4d5a52; pointer-events: none; }
+.lead + input { padding-left: 44px; }
+.trail { position: absolute; right: 6px; display: grid; place-items: center; min-width: 44px; min-height: 44px; color: #4d5a52; }
+.box:has(.trail) input { padding-right: 54px; }
+.trail button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+.trail button:hover { background: #e3efe7; color: #0b5e3f; }
+.trail button:focus-visible { outline: 3px solid #0b5e3f; }
+.error, .hint { margin: 0; font-size: 16px; line-height: 1.45; }
+.error { color: #b3261e; font-weight: 500; }
+.hint { color: #4d5a52; }
+
+.switch { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 64px; padding: 14px 0; border-bottom: 1px solid #d9e1db; font-size: 18px; font-weight: 500; cursor: pointer; }
+.switch small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; color: #4d5a52; }
+.switch input { position: absolute; right: 0; width: 60px; height: 34px; opacity: 0; cursor: inherit; }
+/* The knob is a coin that rolls across */
+.switch i { flex-shrink: 0; width: 60px; height: 34px; padding: 4px; border-radius: 17px; background: #93a599; transition: background-color 0.25s; }
+.switch i::before { content: ''; display: block; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 3px 5px -1px rgba(21, 32, 26, 0.5); transition: transform 0.35s var(--ease-out), background-color 0.25s; }
+.switch input:checked + i { background: #0b5e3f; }
+.switch input:checked + i::before { background: #ffc233; transform: translateX(26px) rotateY(180deg); }
+.switch input:focus-visible + i { outline: 3px solid #0b5e3f; outline-offset: 3px; }
+.switch input:disabled + i { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) { .switch i::before { transition: none; } }

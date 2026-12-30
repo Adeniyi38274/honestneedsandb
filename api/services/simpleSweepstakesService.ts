@@ -28,6 +28,11 @@ export interface Sweepstakes {
   status: 'active' | 'drawing' | 'completed' | 'claimed' | 'cancelled'
   isDrawingOpen: boolean
   winnerId?: string
+  /** Last month's, while its prize is still being settled. */
+  previous?: Sweepstakes | null
+  /** Staff list only. */
+  canDrawAgain?: boolean
+  eligibleParticipants?: number
 }
 
 export interface WinnerCheckResult {
@@ -37,6 +42,7 @@ export interface WinnerCheckResult {
   prizeAmountDollars?: string
   claimDeadline?: string
   claimStatus?: string | null
+  rejectionReason?: string | null
   canClaim?: boolean
   message?: string
 }
@@ -46,26 +52,14 @@ export interface PrizeClaimRequest {
   accountNumber: string
   routingNumber: string
   bankName: string
-  paymentMethod?: string
+  state: string
+  over18: boolean
 }
 
 export interface PrizeClaimResponse {
   claimId: string
   status: 'pending' | 'approved' | 'claimed' | 'rejected'
   prizeAmount: string
-  expiresAt: string
-}
-
-export interface WinnerClaim {
-  id: string
-  sweepstakesId: string
-  winnerId: string
-  winnerEmail: string
-  prizeAmount: string
-  status: 'pending' | 'approved' | 'claimed' | 'rejected' | 'expired'
-  claimedAt: string
-  approvedAt?: string
-  rejectionReason?: string
 }
 
 // ============================================
@@ -122,15 +116,17 @@ export async function createSweepstakes(
   return response.data
 }
 
-/**
- * Select winner for sweepstakes (admin only)
- */
-export async function selectWinner(
-  sweepstakesId: string,
-  options: { winnerId?: string } | { randomSelection: boolean }
-): Promise<{ success: boolean; data: any }> {
-  const response = await apiClient.post(`/sweepstakes/${sweepstakesId}/select-winner`, options)
-  return response.data
+/** Staff: the winner is always picked at random. */
+export async function selectWinner(sweepstakesId: string): Promise<void> {
+  await apiClient.post(`/sweepstakes/${sweepstakesId}/select-winner`, {})
+}
+
+export async function cancelSweepstakes(sweepstakesId: string): Promise<void> {
+  await apiClient.post(`/sweepstakes/${sweepstakesId}/cancel`, {})
+}
+
+export async function markClaimPaid(sweepstakesId: string, claimId: string): Promise<void> {
+  await apiClient.put(`/sweepstakes/${sweepstakesId}/claims/${claimId}/paid`, {})
 }
 
 /**
@@ -159,52 +155,8 @@ export async function approveClaim(
 export async function rejectClaim(
   sweepstakesId: string,
   claimId: string,
-  options: { rejectionReason: string; adminNotes?: string }
+  options: { rejectionReason: string; final?: boolean }
 ): Promise<{ success: boolean; data: any }> {
   const response = await apiClient.put(`/sweepstakes/${sweepstakesId}/claims/${claimId}/reject`, options)
   return response.data
 }
-
-// ============================================
-// SERVICE CLASS (for backward compatibility)
-// ============================================
-
-class SimpleSweepstakesService {
-  async getCurrentSweepstakes() {
-    return getCurrentSweepstakes()
-  }
-
-  async checkWinner(sweepstakesId: string) {
-    return checkWinner(sweepstakesId)
-  }
-
-  async claimPrize(sweepstakesId: string, paymentDetails: PrizeClaimRequest) {
-    return claimPrize(sweepstakesId, paymentDetails)
-  }
-
-  // Admin methods
-  async createSweepstakes(month: string, prizeAmount: number) {
-    return createSweepstakes(month, prizeAmount)
-  }
-
-  async selectWinner(sweepstakesId: string, options: any) {
-    return selectWinner(sweepstakesId, options)
-  }
-
-  async getClaimsForSweepstakes(sweepstakesId: string) {
-    return getClaimsForSweepstakes(sweepstakesId)
-  }
-
-  async approveClaim(sweepstakesId: string, claimId: string, options?: any) {
-    return approveClaim(sweepstakesId, claimId, options)
-  }
-
-  async rejectClaim(sweepstakesId: string, claimId: string, options: any) {
-    return rejectClaim(sweepstakesId, claimId, options)
-  }
-}
-
-export const simpleSweepstakesService = new SimpleSweepstakesService()
-
-// Backward compatibility alias
-export const sweepstakesService = simpleSweepstakesService

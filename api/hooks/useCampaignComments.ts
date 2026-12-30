@@ -26,7 +26,6 @@ export const useCampaignComments = (campaignId: string, params: ListCommentsPara
     queryFn: () => campaignCommentService.listComments(campaignId, params),
     enabled: !!campaignId,
     staleTime: 60 * 1000,
-    retry: 1,
   })
 }
 

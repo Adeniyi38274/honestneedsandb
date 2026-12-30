@@ -1,199 +1,79 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Search, X, SlidersHorizontal } from 'lucide-react'
-import styled, { keyframes } from 'styled-components'
-import { tk } from '@/styles/dashboardTokens'
+import { useEffect, useRef } from 'react'
+import { Search, X } from 'lucide-react'
+import s from './browse.module.css'
 
 interface SearchBarProps {
+  value: string
   onSearch: (query: string) => void
   placeholder?: string
-  debounceMs?: number
-  /** Optional: show a filter count pill when filters are active */
-  activeFilterCount?: number
-  onFilterClick?: () => void
 }
 
-// ─── Animations ──────────────────────────────────────────────────────────────
-const fadeIn = keyframes`
-  from { opacity: 0; transform: scale(0.85); }
-  to { opacity: 1; transform: scale(1); }
-`
-
-// ─── Wrapper ──────────────────────────────────────────────────────────────────
-const Wrapper = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`
-
-// ─── Input shell ──────────────────────────────────────────────────────────────
-const Shell = styled.div<{ $focused: boolean }>`
-  flex: 1;
-  position: relative;
-  display: flex;
-  align-items: center;
-  background: ${tk.white};
-  border-radius: 14px;
-  border: 1.5px solid ${p => p.$focused ? tk.amber : tk.border};
-  box-shadow: ${p => p.$focused
-    ? `0 0 0 3px rgba(212,135,10,0.12), 0 1px 4px rgba(0,0,0,0.06)`
-    : '0 1px 3px rgba(0,0,0,0.04)'};
-  transition: border-color 200ms, box-shadow 200ms;
-  overflow: hidden;
-`
-
-// ─── Icon left ────────────────────────────────────────────────────────────────
-const SearchIconWrap = styled.div<{ $focused: boolean }>`
-  position: absolute;
-  left: 14px;
-  display: flex;
-  align-items: center;
-  pointer-events: none;
-  color: ${p => p.$focused ? tk.amber : tk.muted};
-  transition: color 200ms;
-`
-
-// ─── Input ────────────────────────────────────────────────────────────────────
-const Input = styled.input`
-  width: 100%;
-  height: 48px;
-  padding: 0 44px 0 44px;
-  border: none;
-  background: transparent;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.9rem;
-  color: ${tk.heading};
-  outline: none;
-
-  &::placeholder {
-    color: ${tk.muted};
-    font-weight: 400;
-  }
-
-  @media (min-width: 640px) {
-    height: 52px;
-    font-size: 0.95rem;
-  }
-`
-
-// ─── Clear button ────────────────────────────────────────────────────────────
-const ClearBtn = styled.button`
-  position: absolute;
-  right: 12px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: none;
-  background: ${tk.canvasDeep};
-  color: ${tk.muted};
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 180ms, color 180ms;
-  animation: ${fadeIn} 150ms ease;
-  flex-shrink: 0;
-
-  &:hover { background: ${tk.border}; color: ${tk.heading}; }
-`
-
-// ─── Filter button ────────────────────────────────────────────────────────────
-const FilterBtn = styled.button<{ $active: boolean }>`
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 48px;
-  padding: 0 16px;
-  border-radius: 14px;
-  border: 1.5px solid ${p => p.$active ? tk.blue : tk.border};
-  background: ${p => p.$active ? tk.blueLight : tk.white};
-  color: ${p => p.$active ? tk.blue : tk.body};
-  font-family: 'Syne', sans-serif;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 180ms;
-  white-space: nowrap;
-
-  &:hover {
-    border-color: ${tk.blue};
-    background: ${tk.blueLight};
-    color: ${tk.blue};
-  }
-
-  @media (min-width: 640px) {
-    height: 52px;
-  }
-`
-
-const FilterCount = styled.span`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: ${tk.blue};
-  color: ${tk.white};
-  font-family: 'DM Mono', monospace;
-  font-size: 0.68rem;
-  font-weight: 500;
-`
-
-// ─── Component ─────────────────────────────────────────────────────────────────
-export function SearchBar({
-  onSearch,
-  placeholder = 'Search campaigns…',
-  debounceMs = 300,
-  activeFilterCount = 0,
-  onFilterClick,
-}: SearchBarProps) {
-  const [value, setValue] = useState('')
-  const [focused, setFocused] = useState(false)
+/**
+ * Searches shortly after typing stops, and only when the words really changed.
+ * The field keeps its own text, so anything typed while the page is still
+ * starting up is searched rather than wiped.
+ */
+export function SearchBar({ value, onSearch, placeholder = 'Search campaigns' }: SearchBarProps) {
+  const input = useRef<HTMLInputElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const started = useRef(false)
 
   useEffect(() => {
-    const t = setTimeout(() => onSearch(value), debounceMs)
-    return () => clearTimeout(t)
-  }, [value, debounceMs, onSearch])
+    const field = input.current
+    if (!field) return
+    const typed = field.value.trim()
+    const early = !started.current && typed && typed !== value
+    started.current = true
+    if (early) onSearch(typed)
+    // Follow changes made elsewhere, such as "Clear all".
+    else if (typed !== value) field.value = value
+  }, [value, onSearch])
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const search = (wait: number) => {
+    clearTimeout(timer.current)
+    const run = () => {
+      const words = input.current?.value.trim() ?? ''
+      if (words !== value) onSearch(words)
+    }
+    if (wait) timer.current = setTimeout(run, wait)
+    else run()
+  }
 
   return (
-    <Wrapper>
-      <Shell $focused={focused}>
-        <SearchIconWrap $focused={focused}>
-          <Search size={18} strokeWidth={2.2} />
-        </SearchIconWrap>
-
-        <Input
-          type="text"
-          value={value}
-          placeholder={placeholder}
-          onChange={e => setValue(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          aria-label="Search campaigns"
-        />
-
-        {value && (
-          <ClearBtn onClick={() => setValue('')} aria-label="Clear search">
-            <X size={13} strokeWidth={2.5} />
-          </ClearBtn>
-        )}
-      </Shell>
-
-      {onFilterClick && (
-        <FilterBtn
-          $active={activeFilterCount > 0}
-          onClick={onFilterClick}
-          aria-label={`Filters${activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}`}
-        >
-          <SlidersHorizontal size={16} />
-          <span className="hide-xs">Filters</span>
-          {activeFilterCount > 0 && <FilterCount>{activeFilterCount}</FilterCount>}
-        </FilterBtn>
-      )}
-    </Wrapper>
+    <form
+      role="search"
+      className={s.search}
+      onSubmit={(e) => {
+        e.preventDefault()
+        search(0)
+      }}
+    >
+      <Search size={20} aria-hidden />
+      <input
+        ref={input}
+        type="search"
+        enterKeyHint="search"
+        placeholder={placeholder}
+        aria-label={placeholder}
+        onChange={() => search(350)}
+      />
+      <button
+        type="button"
+        aria-label="Clear search"
+        onClick={() => {
+          if (input.current) {
+            input.current.value = ''
+            input.current.focus()
+          }
+          search(0)
+        }}
+      >
+        <X size={18} />
+      </button>
+    </form>
   )
 }

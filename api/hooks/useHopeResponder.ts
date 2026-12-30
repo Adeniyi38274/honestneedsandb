@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { toast } from 'react-toastify'
 import { hopeResponderService } from '@/api/services/hopeResponderService'
 import { getApiErrorMessage } from '@/lib/api'
+import { volunteerProgramKeys } from './useVolunteerProgram'
 import { useMessagingSocket, subscribeToNotifications } from '@/hooks/useMessagingSocket'
 import type { EnrollResponderPayload, CreateRequestPayload, ResponderEntryStatus } from '@/types/volunteer'
 
@@ -13,11 +14,11 @@ import type { EnrollResponderPayload, CreateRequestPayload, ResponderEntryStatus
  */
 
 const RESPONDER_STATUS_MESSAGE: Record<ResponderEntryStatus, string> = {
-  accepted: 'You accepted this request.',
-  on_the_way: 'The requester has been notified that you’re on the way.',
-  arrived: 'Marked as arrived. Thanks for showing up!',
-  completed: 'Marked as completed.',
-  withdrawn: 'You’ve withdrawn from this request.',
+  accepted: 'They know you’re coming.',
+  on_the_way: 'They know you’re on your way',
+  arrived: 'They know you’ve arrived',
+  completed: 'Marked as done',
+  withdrawn: 'You’ve pulled out of this one',
 }
 
 export const hopeResponderKeys = {
@@ -56,11 +57,13 @@ export function useBrowseRequests(
     city?: string
     page?: number
     limit?: number
-  } = {}
+  } = {},
+  enabled = true
 ) {
   return useQuery({
     queryKey: hopeResponderKeys.browse(params),
     queryFn: () => hopeResponderService.browseRequests(params),
+    enabled,
     staleTime: 30 * 1000,
     placeholderData: keepPreviousData,
   })
@@ -89,9 +92,10 @@ export function useEnrollResponder() {
     mutationFn: (payload: EnrollResponderPayload) => hopeResponderService.enroll(payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: hopeResponderKeys.all })
-      toast.success('Hope Responder enrollment saved.')
+      qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
+      toast.success('Your responder details are saved')
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Could not save enrollment.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your details didn’t save. Try again.')),
   })
 }
 
@@ -101,9 +105,10 @@ export function useSetResponderAvailability() {
     mutationFn: (active: boolean) => hopeResponderService.setAvailability(active),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: hopeResponderKeys.all })
-      toast.success(data.status === 'active' ? 'You are now available to respond.' : 'You are now off-duty.')
+      qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
+      toast.success(data.status === 'active' ? 'You’re on call' : 'You’re off call')
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Could not update availability.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'That didn’t save. Try again.')),
   })
 }
 
@@ -113,9 +118,9 @@ export function useCreateResponderRequest() {
     mutationFn: (payload: CreateRequestPayload) => hopeResponderService.createRequest(payload),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: hopeResponderKeys.all })
-      toast.success(`Need Now request dispatched to ${data.notified_responders} nearby responder(s).`)
+      toast.success(data.notified_responders ? `Your request is up. We told ${data.notified_responders} nearby ${data.notified_responders === 1 ? 'responder' : 'responders'}.` : 'Your request is up. Responders who check in will see it.')
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Could not create request.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your request didn’t post. Try again.')),
   })
 }
 
@@ -125,9 +130,9 @@ export function useAcceptResponderRequest() {
     mutationFn: (requestId: string) => hopeResponderService.acceptRequest(requestId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: hopeResponderKeys.all })
-      toast.success('You accepted this request. Thank you for responding!')
+      toast.success('They know you’re coming. Thank you.')
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Could not accept request.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'We couldn’t save that. Try again.')),
   })
 }
 
@@ -140,7 +145,7 @@ export function useUpdateResponderStatus() {
       qc.invalidateQueries({ queryKey: hopeResponderKeys.all })
       toast.success(RESPONDER_STATUS_MESSAGE[status] ?? 'Status updated.')
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Could not update status.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'That didn’t save. Try again.')),
   })
 }
 
@@ -151,9 +156,9 @@ export function useResolveResponderRequest() {
       hopeResponderService.resolveRequest(requestId, note),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: hopeResponderKeys.all })
-      toast.success('Request marked resolved. Responders credited.')
+      toast.success('Marked as sorted')
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Could not resolve request.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'That didn’t save. Try again.')),
   })
 }
 
@@ -163,8 +168,8 @@ export function useCancelResponderRequest() {
     mutationFn: (requestId: string) => hopeResponderService.cancelRequest(requestId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: hopeResponderKeys.all })
-      toast.success('Request cancelled.')
+      toast.success('Your request was cancelled')
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Could not cancel request.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'We couldn’t cancel that. Try again.')),
   })
 }

@@ -1,832 +1,316 @@
 'use client'
 
-/**
- * ProfileSetupWizard
- *
- * Multi-step profile setup that doubles as onboarding (/profile/setup) and the
- * "Edit profile" experience. Each step persists its own slice via
- * useUpdateProfile so the completion meter updates live and progress survives
- * drop-off. Prefilled from useProfileDashboard.
- *
- * Steps: Identity â†’ Photo â†’ Location â†’ Story (creators) â†’ Review
- *
- * Hooks consumed: useUpdateProfile, useUploadAvatar, useUsernameAvailability.
- */
-
-import React, { useEffect, useMemo, useState } from 'react'
-import styled from 'styled-components'
-import { AnimatePresence, motion } from 'framer-motion'
-import { useForm } from 'react-hook-form'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { useRouter } from 'next/navigation'
+import { Camera, Check, Loader2, Plus, X } from 'lucide-react'
 import { toast } from 'react-toastify'
-import {
-  User, Image as ImageIcon, MapPin, BookOpen, CheckCircle2,
-  Check, X, Loader2, ArrowRight, ArrowLeft, Camera, Plus, Heart,
-} from 'lucide-react'
-import { honestNeed } from '@/features/profile/theme'
+import { z } from 'zod'
 import { useProfileDashboard, useUpdateProfile, useUploadAvatar, useUsernameAvailability } from '@/api/hooks/useProfile'
-import type { ProfileUpdatePayload } from '@/types/profile'
+import s from '@/components/account/account.module.css'
+import { Field, TextField } from '@/components/account/Field'
+import StatePage, { PageLoader } from '@/components/StatePage'
+import { Button } from '@/components/ui/Button'
 import { CAUSES } from '@/lib/causes'
-import { DashboardSkeleton } from './shared'
+import { photoProblem } from '@/lib/images'
+import type { ProfileDashboard, ProfileUpdatePayload } from '@/types/profile'
+import MemberCard from './MemberCard'
 
-// â”€â”€ Schema â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const USERNAME = /^[a-z0-9_.]{3,30}$/i
+const short = z.string().trim().max(100, 'Use 100 characters or fewer')
 const schema = z.object({
-  first_name: z.string().trim().min(1, 'First name is required').max(60),
-  last_name: z.string().trim().min(1, 'Last name is required').max(60),
-  username: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9_.]{3,30}$/i, '3-30 chars: letters, numbers, _ or .'),
-  bio: z.string().trim().max(2000).optional().or(z.literal('')),
-  city: z.string().trim().max(100).optional().or(z.literal('')),
-  state: z.string().trim().max(100).optional().or(z.literal('')),
-  country: z.string().trim().max(100).optional().or(z.literal('')),
-  personal_story: z.string().trim().max(5000).optional().or(z.literal('')),
-  why_joined: z.string().trim().max(2000).optional().or(z.literal('')),
+  display_name: z.string().trim().min(2, 'Enter at least 2 characters').max(100, 'Use 100 characters or fewer'),
+  first_name: z.string().trim().min(1, 'Enter your first name').max(60, 'Use 60 characters or fewer'),
+  last_name: z.string().trim().min(1, 'Enter your last name').max(60, 'Use 60 characters or fewer'),
+  username: z.string().trim().regex(USERNAME, 'Use 3 to 30 letters, numbers, dots or underscores'),
+  bio: z.string().trim().max(2000, 'Use 2,000 characters or fewer'),
+  city: short,
+  state: short,
+  country: short,
+  personal_story: z.string().trim().max(5000, 'Use 5,000 characters or fewer'),
+  why_joined: z.string().trim().max(2000, 'Use 2,000 characters or fewer'),
 })
-type FormData = z.infer<typeof schema>
+type Form = z.infer<typeof schema>
 
-type StepKey = 'identity' | 'photo' | 'interests' | 'location' | 'story' | 'review'
+type Key = 'about' | 'photo' | 'causes' | 'location' | 'story'
+const STEPS: { key: Key; short: string; title: string; lead: string; fields: (keyof Form)[] }[] = [
+  { key: 'about', short: 'About you', title: 'Tell people who you are', lead: 'This is what others see when you ask for help or offer it.', fields: ['first_name', 'last_name', 'display_name', 'username', 'bio'] },
+  { key: 'photo', short: 'Photo', title: 'Add a photo', lead: 'A clear picture of your face helps people trust they’re dealing with a real person.', fields: [] },
+  { key: 'causes', short: 'Causes', title: 'What do you care about?', lead: 'We’ll show you more campaigns like these.', fields: [] },
+  { key: 'location', short: 'Location', title: 'Where do you live?', lead: 'So neighbors can find each other. Leave out your street address.', fields: ['city', 'state', 'country'] },
+  { key: 'story', short: 'Story', title: 'Share your story', lead: 'Shown with your campaigns.', fields: ['personal_story', 'why_joined'] },
+]
 
-export function ProfileSetupWizard() {
+/** First-time setup, and the "Edit profile" page. */
+export default function ProfileSetupWizard() {
+  const { data, isPending, isError, refetch, isFetching } = useProfileDashboard()
+  if (isPending) return <PageLoader label="Loading your profile" />
+  if (isError || !data)
+    return (
+      <StatePage sign="…" title="We couldn’t load your profile" actions={<Button size="lg" isLoading={isFetching} onClick={() => refetch()}>Try again</Button>}>
+        Nothing has been changed. It may be a slow connection.
+      </StatePage>
+    )
+  // Filled in once from here, so saving a step can't wipe what's typed in the next.
+  return <Wizard data={data} />
+}
+
+function Wizard({ data }: { data: ProfileDashboard }) {
   const router = useRouter()
-  const { data, isLoading } = useProfileDashboard()
-  const updateProfile = useUpdateProfile()
-  const uploadAvatar = useUploadAvatar(data?.identity.id ?? '')
+  const { identity, creator_profile: story } = data
+  const save = useUpdateProfile()
+  const upload = useUploadAvatar(identity.id)
+  const steps = identity.role === 'user' ? STEPS.slice(0, 4) : STEPS
 
-  const isCreator = data?.identity.role === 'creator' || data?.identity.role === 'admin'
-  const STEPS = useMemo<{ key: StepKey; label: string; icon: React.ReactNode }[]>(
-    () => [
-      { key: 'identity', label: 'About you', icon: <User size={16} /> },
-      { key: 'photo', label: 'Photo', icon: <ImageIcon size={16} /> },
-      { key: 'interests', label: 'Interests', icon: <Heart size={16} /> },
-      { key: 'location', label: 'Location', icon: <MapPin size={16} /> },
-      ...(isCreator ? [{ key: 'story' as StepKey, label: 'Your story', icon: <BookOpen size={16} /> }] : []),
-      { key: 'review', label: 'Review', icon: <CheckCircle2 size={16} /> },
-    ],
-    [isCreator]
-  )
+  const asked = useSearchParams().get('step')
+  const [at, setAt] = useState(() => Math.max(0, steps.findIndex((x) => x.key === asked)))
+  const step = steps[at]
+  const last = at === steps.length - 1
+  const title = useRef<HTMLHeadingElement>(null)
 
-  const [stepIdx, setStepIdx] = useState(0)
-  const step = STEPS[stepIdx]?.key
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
-  const [areas, setAreas] = useState<string[]>([])
-  const [areaInput, setAreaInput] = useState('')
-  const [interests, setInterests] = useState<string[]>([])
+  const [interests, setInterests] = useState(identity.interests ?? [])
+  const [areas, setAreas] = useState(story?.areas_of_need ?? [])
+  const [area, setArea] = useState('')
+  const [preview, setPreview] = useState<string | null>(null)
+  const [photoError, setPhotoError] = useState('')
 
-  const {
-    register,
-    handleSubmit,
-    trigger,
-    watch,
-    reset,
-    getValues,
-    formState: { errors },
-  } = useForm<FormData>({
+  const { register, control, trigger, getValues, setFocus, formState } = useForm<Form>({
     resolver: zodResolver(schema),
-    mode: 'onChange',
+    mode: 'onTouched',
     defaultValues: {
-      first_name: '', last_name: '', username: '', bio: '',
-      city: '', state: '', country: '', personal_story: '', why_joined: '',
+      display_name: identity.display_name ?? '',
+      first_name: identity.first_name ?? '',
+      last_name: identity.last_name ?? '',
+      username: identity.username ?? '',
+      bio: identity.bio ?? '',
+      city: identity.location?.city ?? '',
+      state: identity.location?.state ?? '',
+      country: identity.location?.country ?? '',
+      personal_story: story?.personal_story ?? '',
+      why_joined: story?.why_joined ?? '',
     },
   })
+  const { errors } = formState
+  const live = useWatch({ control })
 
-  // Prefill once dashboard loads
+  // Wait for a pause in typing before asking whether a username is free.
+  const [wanted, setWanted] = useState('')
   useEffect(() => {
-    if (!data) return
-    const id = data.identity
-    reset({
-      first_name: id.first_name ?? '',
-      last_name: id.last_name ?? '',
-      username: id.username ?? '',
-      bio: id.bio ?? '',
-      city: id.location?.city ?? '',
-      state: id.location?.state ?? '',
-      country: id.location?.country ?? '',
-      personal_story: data.creator_profile?.personal_story ?? '',
-      why_joined: data.creator_profile?.why_joined ?? '',
-    })
-    setAreas(data.creator_profile?.areas_of_need ?? [])
-    setInterests(id.interests ?? [])
-    setAvatarPreview(id.avatar_url ?? null)
-  }, [data, reset])
-
-  function toggleInterest(code: string) {
-    setInterests((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
-    )
-  }
-
-  // â”€â”€ Username availability (debounced) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const usernameValue = watch('username')
-  const [debounced, setDebounced] = useState('')
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced((usernameValue || '').toLowerCase()), 400)
+    const t = setTimeout(() => setWanted((live.username ?? '').trim().toLowerCase()), 400)
     return () => clearTimeout(t)
-  }, [usernameValue])
+  }, [live.username])
+  const mine = wanted === (identity.username ?? '').toLowerCase()
+  const name = useUsernameAvailability(wanted, USERNAME.test(wanted) && !mine)
+  const taken = !mine && name.data?.username.toLowerCase() === wanted && !name.data.available
+  const free = !mine && USERNAME.test(wanted) && !!name.data?.available && !name.isFetching
 
-  const isOwnUsername = !!data?.identity.username && debounced === data.identity.username
-  const usernameCheck = useUsernameAvailability(
-    debounced,
-    /^[a-z0-9_.]{3,30}$/.test(debounced) && !isOwnUsername
-  )
-  const usernameTaken = usernameCheck.data && !usernameCheck.data.available && !isOwnUsername
+  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview])
 
-  // â”€â”€ Per-step persistence â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  async function persistStep(key: StepKey): Promise<boolean> {
-    const v = getValues()
-    let payload: ProfileUpdatePayload | null = null
-
-    if (key === 'identity') {
-      payload = { first_name: v.first_name, last_name: v.last_name, username: v.username, bio: v.bio || '' }
-    } else if (key === 'interests') {
-      payload = { interests }
-    } else if (key === 'location') {
-      payload = { location: { city: v.city, state: v.state, country: v.country } }
-    } else if (key === 'story') {
-      payload = { creator_profile: { personal_story: v.personal_story || '', why_joined: v.why_joined || '', areas_of_need: areas } }
-    }
-    if (!payload) return true // photo step persists via upload; review has nothing to save
-
-    try {
-      await updateProfile.mutateAsync(payload)
-      return true
-    } catch {
-      return false // interceptor shows the toast
-    }
-  }
-
-  const fieldsForStep: Record<StepKey, (keyof FormData)[]> = {
-    identity: ['first_name', 'last_name', 'username', 'bio'],
-    photo: [],
-    interests: [],
-    location: ['city', 'state', 'country'],
-    story: ['personal_story', 'why_joined'],
-    review: [],
-  }
-
-  async function handleNext() {
-    const valid = await trigger(fieldsForStep[step])
-    if (!valid) return
-    if (step === 'identity' && usernameTaken) {
-      toast.error('That username is taken')
-      return
-    }
-    const ok = await persistStep(step)
-    if (!ok) return
-    setStepIdx((i) => Math.min(i + 1, STEPS.length - 1))
-  }
-
-  function handleBack() {
-    setStepIdx((i) => Math.max(i - 1, 0))
-  }
-
-  const onFinish = handleSubmit(async () => {
-    // Final safety persist of identity + interests + location (+story), then route.
-    await persistStep('identity')
-    await persistStep('interests')
-    await persistStep('location')
-    if (isCreator) await persistStep('story')
-    toast.success('Profile saved! ðŸŽ‰')
-    router.push('/profile')
-  })
-
-  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  const pickPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = '' // so the same photo can be tried again
     if (!file) return
-    setAvatarPreview(URL.createObjectURL(file))
+    const problem = photoProblem(file)
+    setPhotoError(problem ?? '')
+    if (problem) return
+    setPreview(URL.createObjectURL(file))
     try {
-      const res = await uploadAvatar.mutateAsync(file)
-      setAvatarPreview(res.avatar_url)
-      toast.success('Photo updated')
+      await upload.mutateAsync(file)
     } catch {
-      setAvatarPreview(data?.identity.avatar_url ?? null)
+      setPreview(null)
+      setPhotoError('That photo didn’t upload. Try again.')
     }
   }
 
-  function addArea() {
-    const a = areaInput.trim()
-    if (a && !areas.includes(a) && areas.length < 20) {
-      setAreas((prev) => [...prev, a])
-      setAreaInput('')
+  const addArea = () => {
+    const next = area.trim()
+    if (next && areas.length < 20 && !areas.some((a) => a.toLowerCase() === next.toLowerCase())) setAreas([...areas, next])
+    setArea('')
+  }
+
+  const payload = (): ProfileUpdatePayload | null => {
+    const v = getValues()
+    switch (step.key) {
+      case 'about':
+        return { display_name: v.display_name.trim(), first_name: v.first_name.trim(), last_name: v.last_name.trim(), username: v.username.trim(), bio: v.bio.trim() }
+      case 'causes':
+        return { interests }
+      case 'location':
+        return { location: { city: v.city.trim(), state: v.state.trim(), country: v.country.trim() } }
+      case 'story':
+        return { creator_profile: { personal_story: v.personal_story.trim(), why_joined: v.why_joined.trim(), areas_of_need: areas } }
+      default:
+        return null // the photo is saved as soon as it's picked
     }
   }
 
-  if (isLoading || !data) {
-    return <Page><DashboardSkeleton /></Page>
+  const go = (to: number) => {
+    setAt(to)
+    window.scrollTo({ top: 0 })
+    requestAnimationFrame(() => title.current?.focus({ preventScroll: true }))
   }
 
-  const progressPct = Math.round(((stepIdx + 1) / STEPS.length) * 100)
-  const initials = `${watch('first_name')?.[0] ?? ''}${watch('last_name')?.[0] ?? ''}`.toUpperCase() || '?'
+  const next = async () => {
+    if (!(await trigger(step.fields, { shouldFocus: true }))) return
+    if (step.key === 'about' && taken) return setFocus('username') // the box already says it's taken
+    const body = payload()
+    if (body) {
+      try {
+        await save.mutateAsync(body)
+      } catch {
+        return // the app shows why; stay here so nothing typed is lost
+      }
+    }
+    if (!last) return go(at + 1)
+    toast.success('Your profile is saved')
+    router.push('/profile')
+  }
+
+  // The card beside the form shows the profile as it's being written.
+  const card: ProfileDashboard = {
+    ...data,
+    identity: { ...identity, full_name: `${live.first_name ?? ''} ${live.last_name ?? ''}`.trim(), avatar_url: preview ?? identity.avatar_url },
+  }
 
   return (
-    <Page>
-      <Card>
-        <RainbowEdge />
-        <Body>
-          <Heading>Complete your profile</Heading>
-          <Sub>A complete, verified profile earns more trust â€” and more support.</Sub>
-
-          {/* Stepper rail */}
-          <Rail>
-            {STEPS.map((s, i) => (
-              <RailItem key={s.key} $active={i === stepIdx} $done={i < stepIdx}>
-                <RailDot $active={i === stepIdx} $done={i < stepIdx}>
-                  {i < stepIdx ? <Check size={13} strokeWidth={3} /> : s.icon}
-                </RailDot>
-                <RailLabel $active={i === stepIdx}>{s.label}</RailLabel>
-              </RailItem>
+    <div className={s.page} data-quiet="">
+      <div className={`${s.wrap} ${s.guide}`}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            void next()
+          }}
+        >
+          <ol className={s.progress}>
+            {steps.map((x, i) => (
+              <li key={x.key} data-done={i < at || undefined} aria-current={i === at ? 'step' : undefined}>
+                {x.short}
+              </li>
             ))}
-          </Rail>
-          <ProgressTrack><ProgressFill style={{ width: `${progressPct}%` }} /></ProgressTrack>
+          </ol>
 
-          <AnimatePresence mode="wait">
-            <StepBody
-              key={step}
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -16 }}
-              transition={{ duration: 0.2 }}
-            >
-              {step === 'identity' && (
-                <Fields>
-                  <Two>
-                    <Field>
-                      <Label>First name</Label>
-                      <Input {...register('first_name')} placeholder="Jane" $err={!!errors.first_name} />
-                      {errors.first_name && <Err>{errors.first_name.message}</Err>}
-                    </Field>
-                    <Field>
-                      <Label>Last name</Label>
-                      <Input {...register('last_name')} placeholder="Doe" $err={!!errors.last_name} />
-                      {errors.last_name && <Err>{errors.last_name.message}</Err>}
-                    </Field>
-                  </Two>
-                  <Field>
-                    <Label>Username</Label>
-                    <UsernameWrap>
-                      <At>@</At>
-                      <Input
-                        {...register('username')}
-                        placeholder="janedoe"
-                        $err={!!errors.username || !!usernameTaken}
-                        style={{ paddingLeft: 28 }}
-                        autoCapitalize="none"
-                      />
-                      <UsernameStatus>
-                        {usernameCheck.isFetching && <Loader2 size={16} className="spin" />}
-                        {!usernameCheck.isFetching && debounced.length >= 3 && (
-                          isOwnUsername || usernameCheck.data?.available
-                            ? <Check size={16} color={honestNeed.colors.success} />
-                            : usernameTaken ? <X size={16} color={honestNeed.colors.error} /> : null
-                        )}
-                      </UsernameStatus>
-                    </UsernameWrap>
-                    {errors.username && <Err>{errors.username.message}</Err>}
-                    {!errors.username && usernameTaken && <Err>That username is taken</Err>}
-                  </Field>
-                  <Field>
-                    <Label>Short bio</Label>
-                    <Textarea {...register('bio')} rows={3} placeholder="Tell the community a little about yourselfâ€¦" />
-                    <Hint>{(watch('bio')?.length ?? 0)}/2000 Â· aim for 20+ characters</Hint>
-                  </Field>
-                </Fields>
-              )}
+          <div key={step.key} className={s.step}>
+            <h1 ref={title} tabIndex={-1}>
+              {step.title}
+            </h1>
+            <p className={s.lead}>{step.lead}</p>
 
-              {step === 'photo' && (
-                <PhotoStep>
-                  <AvatarBig>
-                    {avatarPreview ? <AvatarImg src={avatarPreview} alt="avatar" /> : <AvatarInitials>{initials}</AvatarInitials>}
-                    <UploadLabel>
-                      <Camera size={16} />
-                      <input type="file" accept="image/*" hidden onChange={handleAvatarSelect} />
-                    </UploadLabel>
-                  </AvatarBig>
-                  <PhotoCopy>
-                    {uploadAvatar.isPending ? 'Uploadingâ€¦' : 'Add a clear photo of your face. Profiles with photos get more support.'}
-                  </PhotoCopy>
-                </PhotoStep>
-              )}
+            {step.key === 'about' && (
+              <>
+                <div className={s.pair}>
+                  <Field label="First name" autoComplete="given-name" error={errors.first_name?.message} {...register('first_name')} />
+                  <Field label="Last name" autoComplete="family-name" error={errors.last_name?.message} {...register('last_name')} />
+                </div>
+                <Field label="Name people see" autoComplete="nickname" hint="On your posts, comments and campaigns" error={errors.display_name?.message} {...register('display_name')} />
+                <Field
+                  label="Username"
+                  lead="@"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  error={errors.username?.message ?? (taken ? 'That username is taken' : undefined)}
+                  hint={free ? 'That one’s free' : 'Letters, numbers, dots and underscores'}
+                  trail={name.isFetching ? <Loader2 size={20} className={s.spin} aria-label="Checking" /> : free ? <Check size={20} color="#0b5e3f" strokeWidth={3} aria-hidden /> : undefined}
+                  {...register('username')}
+                />
+                <TextField label="Short bio" rows={4} hint={`${(live.bio ?? '').length.toLocaleString('en-US')} of 2,000 characters`} error={errors.bio?.message} {...register('bio')} />
+              </>
+            )}
 
-              {step === 'interests' && (
-                <InterestsStep>
-                  <InterestsIntro>
-                    Pick the causes you care about. We&apos;ll surface campaigns
-                    that match â€” so your first contribution means the most.
-                  </InterestsIntro>
-                  <InterestGrid>
-                    {CAUSES.map((c) => {
-                      const selected = interests.includes(c.code)
-                      return (
-                        <InterestChip
-                          key={c.code}
-                          type="button"
-                          $selected={selected}
-                          onClick={() => toggleInterest(c.code)}
-                          aria-pressed={selected}
-                        >
-                          <InterestEmoji>{c.icon}</InterestEmoji>
-                          {c.label}
-                          {selected && <Check size={15} strokeWidth={3} />}
-                        </InterestChip>
-                      )
-                    })}
-                  </InterestGrid>
-                  <Hint>{interests.length} selected Â· optional, but recommended</Hint>
-                </InterestsStep>
-              )}
+            {step.key === 'photo' && (
+              <>
+                <label className={s.drop}>
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={pickPhoto} disabled={upload.isPending} />
+                  {upload.isPending ? <Loader2 size={34} className={s.spin} aria-hidden /> : <Camera size={34} aria-hidden />}
+                  {upload.isPending ? 'Uploading' : identity.avatar_url || preview ? 'Choose a different photo' : 'Choose a photo'}
+                  <small>JPG, PNG, WebP or HEIC, up to 10 MB</small>
+                </label>
+                {photoError && (
+                  <p className={s.problem} role="alert">
+                    {photoError}
+                  </p>
+                )}
+              </>
+            )}
 
-              {step === 'location' && (
-                <Fields>
-                  <Field>
-                    <Label>City</Label>
-                    <Input {...register('city')} placeholder="Austin" />
-                  </Field>
-                  <Two>
-                    <Field>
-                      <Label>State / Region</Label>
-                      <Input {...register('state')} placeholder="Texas" />
-                    </Field>
-                    <Field>
-                      <Label>Country</Label>
-                      <Input {...register('country')} placeholder="United States" />
-                    </Field>
-                  </Two>
-                </Fields>
-              )}
+            {step.key === 'causes' && (
+              <div className={s.chips}>
+                {CAUSES.map(({ code, label }) => {
+                  const on = interests.includes(code)
+                  return (
+                    <button key={code} type="button" aria-pressed={on} onClick={() => setInterests(on ? interests.filter((x) => x !== code) : [...interests, code])}>
+                      {label} {on && <Check size={18} strokeWidth={3} aria-hidden />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
 
-              {step === 'story' && (
-                <Fields>
-                  <Field>
-                    <Label>Your story</Label>
-                    <Textarea {...register('personal_story')} rows={4} placeholder="What brought you to HonestNeed?" />
-                  </Field>
-                  <Field>
-                    <Label>Why I joined</Label>
-                    <Textarea {...register('why_joined')} rows={2} placeholder="Share your mission in a sentence or two." />
-                  </Field>
-                  <Field>
-                    <Label>Areas of need</Label>
-                    <ChipInputRow>
-                      <Input
-                        value={areaInput}
-                        onChange={(e) => setAreaInput(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addArea() } }}
-                        placeholder="e.g. Medical, Housing, Education"
-                      />
-                      <AddChipBtn type="button" onClick={addArea}><Plus size={16} /></AddChipBtn>
-                    </ChipInputRow>
-                    <Chips>
-                      {areas.map((a) => (
-                        <Chip key={a}>
-                          {a}
-                          <ChipX type="button" onClick={() => setAreas((p) => p.filter((x) => x !== a))}><X size={12} /></ChipX>
-                        </Chip>
-                      ))}
-                    </Chips>
-                  </Field>
-                </Fields>
-              )}
+            {step.key === 'location' && (
+              <>
+                <Field label="City" autoComplete="address-level2" error={errors.city?.message} {...register('city')} />
+                <div className={s.pair}>
+                  <Field label="State or region" autoComplete="address-level1" error={errors.state?.message} {...register('state')} />
+                  <Field label="Country" autoComplete="country-name" error={errors.country?.message} {...register('country')} />
+                </div>
+              </>
+            )}
 
-              {step === 'review' && (
-                <ReviewStep>
-                  <ReviewRing>
-                    <RingBig percent={data.completion.percent} />
-                  </ReviewRing>
-                  <ReviewTitle>You&apos;re {data.completion.percent}% complete</ReviewTitle>
-                  <ReviewCopy>
-                    {data.completion.percent >= 100
-                      ? 'Your profile is fully complete â€” amazing!'
-                      : 'Finish the remaining items below to maximize trust.'}
-                  </ReviewCopy>
-                  <ReviewList>
-                    {data.completion.checklist.filter((c) => !c.done).map((c) => (
-                      <ReviewItem key={c.key}>
-                        <X size={14} color={honestNeed.colors.muted} />
-                        {c.key.replace(/_/g, ' ')}
-                        <Weight>+{c.weight}%</Weight>
-                      </ReviewItem>
+            {step.key === 'story' && (
+              <>
+                <TextField label="Your story" rows={6} error={errors.personal_story?.message} {...register('personal_story')} />
+                <TextField label="Why you joined" rows={3} error={errors.why_joined?.message} {...register('why_joined')} />
+                <div className={s.inline}>
+                  <Field
+                    label="What you need help with"
+                    placeholder="Such as housing"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return
+                      e.preventDefault()
+                      addArea()
+                    }}
+                  />
+                  <Button type="button" variant="secondary" size="xl" icon={Plus} onClick={addArea}>
+                    Add
+                  </Button>
+                </div>
+                {areas.length > 0 && (
+                  <div className={s.tags}>
+                    {areas.map((a) => (
+                      <button key={a} type="button" aria-label={`Remove ${a}`} onClick={() => setAreas(areas.filter((x) => x !== a))}>
+                        {a} <X size={18} aria-hidden />
+                      </button>
                     ))}
-                  </ReviewList>
-                </ReviewStep>
-              )}
-            </StepBody>
-          </AnimatePresence>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
 
-          <Footer>
-            {stepIdx > 0 ? (
-              <BackBtn type="button" onClick={handleBack}><ArrowLeft size={16} /> Back</BackBtn>
+          <div className={s.actions}>
+            {at > 0 ? (
+              <Button type="button" variant="secondary" size="xl" onClick={() => go(at - 1)}>
+                Back
+              </Button>
             ) : (
-              <SkipBtn type="button" onClick={() => router.push('/profile')}>Skip for now</SkipBtn>
+              <Button as="link" href="/profile" variant="secondary" size="xl">
+                Cancel
+              </Button>
             )}
-            {step === 'review' ? (
-              <NextBtn type="button" onClick={onFinish} disabled={updateProfile.isPending}>
-                Finish <CheckCircle2 size={16} />
-              </NextBtn>
-            ) : (
-              <NextBtn type="button" onClick={handleNext} disabled={updateProfile.isPending || (step === 'identity' && !!usernameTaken)}>
-                {updateProfile.isPending ? 'Savingâ€¦' : 'Continue'} <ArrowRight size={16} />
-              </NextBtn>
-            )}
-          </Footer>
-        </Body>
-      </Card>
-    </Page>
+            <Button type="submit" size="xl" isLoading={save.isPending} disabled={upload.isPending}>
+              {last ? 'Save and finish' : 'Save and continue'}
+            </Button>
+          </div>
+        </form>
+
+        <aside className={s.side}>
+          <MemberCard data={card} />
+        </aside>
+      </div>
+    </div>
   )
 }
-
-function RingBig({ percent }: { percent: number }) {
-  const R = 46
-  const C = 2 * Math.PI * R
-  return (
-    <svg width={112} height={112} viewBox="0 0 112 112" aria-label={`${percent}% complete`}>
-      <defs>
-        <linearGradient id="hn-setup-ring" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={honestNeed.colors.primary} />
-          <stop offset="100%" stopColor={honestNeed.colors.success} />
-        </linearGradient>
-      </defs>
-      <circle cx={56} cy={56} r={R} fill="none" stroke={honestNeed.colors.border} strokeWidth={10} />
-      <motion.circle
-        cx={56} cy={56} r={R} fill="none" stroke="url(#hn-setup-ring)" strokeWidth={10} strokeLinecap="round"
-        strokeDasharray={C}
-        initial={{ strokeDashoffset: C }}
-        animate={{ strokeDashoffset: C - (C * Math.max(0, Math.min(100, percent))) / 100 }}
-        transition={{ duration: 1, ease: 'easeOut' }}
-        transform="rotate(-90 56 56)"
-      />
-      <text x="56" y="62" textAnchor="middle" fontSize="22" fontWeight="800" fill={honestNeed.colors.text}>{percent}%</text>
-    </svg>
-  )
-}
-
-// â”€â”€ styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const Page = styled.div`
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 28px 16px 64px;
-`
-const Card = styled.div`
-  background: ${honestNeed.colors.surface};
-  border: 1px solid ${honestNeed.colors.border};
-  border-radius: 20px;
-  overflow: hidden;
-  box-shadow: 0 8px 30px rgba(16, 36, 58, 0.08);
-`
-const RainbowEdge = styled.div`
-  height: 6px;
-  background: ${honestNeed.gradients.rainbow};
-`
-const Body = styled.div`
-  padding: 24px;
-`
-const Heading = styled.h1`
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 800;
-  color: ${honestNeed.colors.text};
-`
-const Sub = styled.p`
-  margin: 4px 0 20px;
-  font-size: 0.9rem;
-  color: ${honestNeed.colors.mutedText};
-`
-const Rail = styled.div`
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 10px;
-`
-const RailItem = styled.div<{ $active: boolean; $done: boolean }>`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-`
-const RailDot = styled.div<{ $active: boolean; $done: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  color: ${({ $active, $done }) => ($active || $done ? '#fff' : honestNeed.colors.muted)};
-  background: ${({ $active, $done }) =>
-    $done ? honestNeed.colors.success : $active ? honestNeed.colors.primary : honestNeed.colors.disabled};
-  transition: all 200ms ease;
-`
-const RailLabel = styled.span<{ $active: boolean }>`
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-align: center;
-  color: ${({ $active }) => ($active ? honestNeed.colors.text : honestNeed.colors.muted)};
-  @media (max-width: 480px) { display: none; }
-`
-const ProgressTrack = styled.div`
-  height: 6px;
-  border-radius: 999px;
-  background: ${honestNeed.colors.disabled};
-  overflow: hidden;
-  margin-bottom: 22px;
-`
-const ProgressFill = styled.div`
-  height: 100%;
-  border-radius: 999px;
-  background: ${honestNeed.gradients.sky};
-  transition: width 300ms ease;
-`
-const StepBody = styled(motion.div)`
-  min-height: 230px;
-`
-const Fields = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-`
-const Two = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  @media (max-width: 480px) { grid-template-columns: 1fr; }
-`
-const Field = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-`
-const Label = styled.label`
-  font-size: 0.83rem;
-  font-weight: 700;
-  color: ${honestNeed.colors.text};
-`
-const inputStyles = `
-  width: 100%;
-  padding: 11px 14px;
-  font-size: 0.95rem;
-  border-radius: 11px;
-  border: 1.5px solid ${honestNeed.colors.border};
-  background: ${honestNeed.colors.surface};
-  color: ${honestNeed.colors.text};
-  &:focus { outline: none; border-color: ${honestNeed.colors.primary}; box-shadow: 0 0 0 3px rgba(28,155,216,0.16); }
-  &::placeholder { color: ${honestNeed.colors.muted}; }
-`
-const Input = styled.input<{ $err?: boolean }>`
-  ${inputStyles}
-  border-color: ${({ $err }) => ($err ? honestNeed.colors.error : honestNeed.colors.border)};
-`
-const Textarea = styled.textarea`
-  ${inputStyles}
-  resize: vertical;
-`
-const Err = styled.span`
-  font-size: 0.76rem;
-  color: ${honestNeed.colors.error};
-  font-weight: 600;
-`
-const Hint = styled.span`
-  font-size: 0.74rem;
-  color: ${honestNeed.colors.muted};
-`
-const UsernameWrap = styled.div`
-  position: relative;
-`
-const At = styled.span`
-  position: absolute;
-  left: 13px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: ${honestNeed.colors.muted};
-  font-weight: 700;
-`
-const UsernameStatus = styled.span`
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  .spin { animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-`
-const PhotoStep = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 20px 0;
-`
-const AvatarBig = styled.div`
-  position: relative;
-  width: 120px;
-  height: 120px;
-`
-const AvatarImg = styled.img`
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 3px solid ${honestNeed.colors.border};
-`
-const AvatarInitials = styled.div`
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2.4rem;
-  font-weight: 800;
-  color: #fff;
-  background: ${honestNeed.gradients.sky};
-`
-const UploadLabel = styled.label`
-  position: absolute;
-  bottom: 2px;
-  right: 2px;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: ${honestNeed.colors.primary};
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  border: 3px solid ${honestNeed.colors.surface};
-`
-const PhotoCopy = styled.p`
-  margin: 0;
-  text-align: center;
-  font-size: 0.88rem;
-  color: ${honestNeed.colors.mutedText};
-  max-width: 340px;
-`
-const InterestsStep = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 4px 0;
-`
-const InterestsIntro = styled.p`
-  margin: 0;
-  font-size: 0.9rem;
-  color: ${honestNeed.colors.mutedText};
-`
-const InterestGrid = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  @media (max-width: 480px) { grid-template-columns: 1fr; }
-`
-const InterestChip = styled.button<{ $selected: boolean }>`
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  transition: all 150ms ease;
-  color: ${({ $selected }) => ($selected ? honestNeed.colors.primaryDark : honestNeed.colors.text)};
-  background: ${({ $selected }) => ($selected ? honestNeed.colors.primaryBg : honestNeed.colors.surface)};
-  border: 1.5px solid ${({ $selected }) => ($selected ? honestNeed.colors.primary : honestNeed.colors.border)};
-  & > svg:last-child { margin-left: auto; color: ${honestNeed.colors.primary}; }
-  &:hover { border-color: ${honestNeed.colors.primary}; }
-`
-const InterestEmoji = styled.span`
-  font-size: 1.1rem;
-  line-height: 1;
-`
-const ChipInputRow = styled.div`
-  display: flex;
-  gap: 8px;
-`
-const AddChipBtn = styled.button`
-  flex-shrink: 0;
-  width: 44px;
-  border-radius: 11px;
-  border: none;
-  background: ${honestNeed.colors.primary};
-  color: #fff;
-  cursor: pointer;
-`
-const Chips = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-`
-const Chip = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: ${honestNeed.colors.primaryBg};
-  color: ${honestNeed.colors.primaryDark};
-  font-size: 0.8rem;
-  font-weight: 600;
-`
-const ChipX = styled.button`
-  display: inline-flex;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: ${honestNeed.colors.primaryDark};
-  padding: 0;
-`
-const ReviewStep = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-  padding: 8px 0;
-`
-const ReviewRing = styled.div``
-const ReviewTitle = styled.h3`
-  margin: 8px 0 0;
-  font-size: 1.2rem;
-  font-weight: 800;
-  color: ${honestNeed.colors.text};
-`
-const ReviewCopy = styled.p`
-  margin: 0 0 8px;
-  font-size: 0.88rem;
-  color: ${honestNeed.colors.mutedText};
-`
-const ReviewList = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  max-width: 320px;
-`
-const ReviewItem = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: ${honestNeed.colors.surfaceAlt};
-  font-size: 0.85rem;
-  text-transform: capitalize;
-  color: ${honestNeed.colors.text};
-`
-const Weight = styled.span`
-  margin-left: auto;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: ${honestNeed.colors.accentDark};
-`
-const Footer = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 24px;
-`
-const NextBtn = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 11px 22px;
-  border-radius: 999px;
-  border: none;
-  background: ${honestNeed.gradients.sky};
-  color: #fff;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 150ms ease, box-shadow 150ms ease;
-  &:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(28,155,216,0.3); }
-  &:disabled { opacity: 0.55; cursor: not-allowed; }
-`
-const BackBtn = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 11px 18px;
-  border-radius: 999px;
-  border: 1px solid ${honestNeed.colors.border};
-  background: ${honestNeed.colors.surface};
-  color: ${honestNeed.colors.mutedText};
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-`
-const SkipBtn = styled.button`
-  padding: 11px 4px;
-  border: none;
-  background: none;
-  color: ${honestNeed.colors.muted};
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-  &:hover { color: ${honestNeed.colors.text}; }
-`
-
-export default ProfileSetupWizard

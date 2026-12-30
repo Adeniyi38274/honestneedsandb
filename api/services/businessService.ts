@@ -27,6 +27,7 @@ import type {
   GiveawayClaim,
   ClaimFulfilmentPayload,
   DrawResult,
+  PaperRef,
 } from '@/types/business'
 
 /**
@@ -69,6 +70,14 @@ export const businessService = {
     const form = new FormData()
     form.append('image', file)
     const res = await apiClient.post<ApiEnvelope<AssetRef>>('/business/upload', form)
+    return res.data.data
+  },
+
+  /** Official papers go somewhere private, not with the pictures. */
+  async uploadPaper(file: File): Promise<PaperRef> {
+    const form = new FormData()
+    form.append('image', file)
+    const res = await apiClient.post<ApiEnvelope<PaperRef>>('/business/papers', form)
     return res.data.data
   },
 
@@ -125,8 +134,8 @@ export const businessService = {
     return res.data.data
   },
 
-  async setSuspension(businessId: string, suspend: boolean, reason?: string): Promise<BusinessProfile> {
-    const res = await apiClient.post<ApiEnvelope<BusinessProfile>>(`/business/admin/${businessId}/suspension`, {
+  async setSuspension(businessId: string, suspend: boolean, reason?: string): Promise<Pick<OwnBusinessProfile, 'id' | 'status'>> {
+    const res = await apiClient.post<ApiEnvelope<Pick<OwnBusinessProfile, 'id' | 'status'>>>(`/business/admin/${businessId}/suspension`, {
       suspend,
       reason,
     })
@@ -283,11 +292,11 @@ export const businessService = {
     return res.data.data
   },
 
-  async listGiveawayClaims(giveawayId: string): Promise<{ claims: GiveawayClaim[] }> {
-    const res = await apiClient.get<ApiEnvelope<never> & { claims: GiveawayClaim[] }>(
+  async listGiveawayClaims(giveawayId: string): Promise<{ claims: GiveawayClaim[]; can_draw_again: number }> {
+    const res = await apiClient.get<ApiEnvelope<never> & { claims: GiveawayClaim[]; can_draw_again: number }>(
       `/giveaways/${giveawayId}/claims`
     )
-    return { claims: res.data.claims }
+    return { claims: res.data.claims, can_draw_again: res.data.can_draw_again ?? 0 }
   },
 
   async fulfilClaim(

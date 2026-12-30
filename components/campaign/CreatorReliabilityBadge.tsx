@@ -1,6 +1,7 @@
 'use client'
 
 import styled from 'styled-components'
+import { tk } from '@/styles/tokens'
 import { ShieldCheck, Zap, Clock, HelpCircle } from 'lucide-react'
 
 /**
@@ -24,27 +25,25 @@ export interface CreatorReliability {
   total_paid_cents: number
 }
 
-const palette: Record<CreatorReliability['rating'], { bg: string; fg: string; border: string }> = {
-  excellent: { bg: '#ECFDF5', fg: '#047857', border: '#A7F3D0' },
-  good: { bg: '#ECFDF5', fg: '#059669', border: '#A7F3D0' },
-  fair: { bg: '#FFFBEB', fg: '#B45309', border: '#FDE68A' },
-  building: { bg: '#FFF7ED', fg: '#C2410C', border: '#FED7AA' },
-  unrated: { bg: '#F1F5F9', fg: '#475569', border: '#E2E8F0' },
+const palette: Record<CreatorReliability['rating'], { bg: string; fg: string }> = {
+  excellent: { bg: tk.blueLight, fg: tk.blueDark },
+  good: { bg: tk.blueLight, fg: tk.blueDark },
+  fair: { bg: tk.amberLight, fg: tk.amberDark },
+  building: { bg: tk.amberLight, fg: tk.amberDark },
+  unrated: { bg: tk.canvas, fg: tk.body },
 }
 
-const Badge = styled.span<{ $bg: string; $fg: string; $border: string; $compact: boolean }>`
+const Badge = styled.span<{ $bg: string; $fg: string; $compact: boolean }>`
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: ${({ $compact }) => ($compact ? '3px 8px' : '5px 11px')};
-  border-radius: 999px;
-  font-size: ${({ $compact }) => ($compact ? '0.72rem' : '0.78rem')};
-  font-weight: 700;
-  background: ${({ $bg }) => $bg};
-  color: ${({ $fg }) => $fg};
-  border: 1px solid ${({ $border }) => $border};
-  cursor: default;
-  white-space: nowrap;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: ${(p) => (p.$compact ? 15 : 16)}px;
+  font-weight: 600;
+  background: ${(p) => p.$bg};
+  color: ${(p) => p.$fg};
 `
 
 const Detail = styled.span`
@@ -53,11 +52,11 @@ const Detail = styled.span`
 `
 
 function iconFor(rating: CreatorReliability['rating']) {
-  if (rating === 'excellent') return <Zap size={13} />
-  if (rating === 'good') return <ShieldCheck size={13} />
-  if (rating === 'fair') return <Clock size={13} />
-  if (rating === 'building') return <Clock size={13} />
-  return <HelpCircle size={13} />
+  if (rating === 'excellent') return <Zap size={17} />
+  if (rating === 'good') return <ShieldCheck size={17} />
+  if (rating === 'fair') return <Clock size={17} />
+  if (rating === 'building') return <Clock size={17} />
+  return <HelpCircle size={17} />
 }
 
 interface Props {
@@ -72,20 +71,20 @@ export function CreatorReliabilityBadge({ reliability, compact = false }: Props)
   const title =
     reliability.rating === 'unrated'
       ? 'This creator hasn’t settled enough payouts to be rated yet.'
-      : `${reliability.payouts_confirmed} payout(s) settled` +
+      : `${reliability.payouts_confirmed} payouts settled` +
         (reliability.on_time_rate != null
           ? ` · ${Math.round(reliability.on_time_rate * 100)}% on time`
           : '') +
         (reliability.avg_time_to_pay_hours != null
-          ? ` · avg ${reliability.avg_time_to_pay_hours}h to pay`
+          ? ` · about ${reliability.avg_time_to_pay_hours} hours to pay`
           : '') +
         (reliability.payouts_disputed > 0 ? ` · ${reliability.payouts_disputed} disputed` : '')
 
   return (
-    <Badge $bg={c.bg} $fg={c.fg} $border={c.border} $compact={compact} title={title}>
+    <Badge $bg={c.bg} $fg={c.fg} $compact={compact} title={title}>
       {iconFor(reliability.rating)}
       {reliability.label}
-      {!compact && reliability.score != null && <Detail>· {reliability.score}/100</Detail>}
+      {!compact && reliability.score != null && <Detail>{reliability.score}/100</Detail>}
     </Badge>
   )
 }

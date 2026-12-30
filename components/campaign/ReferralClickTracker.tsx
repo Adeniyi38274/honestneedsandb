@@ -8,7 +8,6 @@
 import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { apiClient } from '@/lib/api'
-import winstonLogger from '@/utils/logger'
 
 interface ClickTrackerOptions {
   campaignId: string
@@ -56,13 +55,11 @@ export const useTrackReferralClick = ({
         })
 
         if (response.data.success) {
-          console.log('✅ Referral click tracked:', response.data)
           onSuccess?.(response.data)
         } else {
           throw new Error(response.data.message || 'Failed to track click')
         }
       } catch (error) {
-        console.error('❌ Error tracking referral click:', error)
         onError?.(error)
         // Don't block user experience if tracking fails
       }

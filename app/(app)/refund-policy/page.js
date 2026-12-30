@@ -4,10 +4,10 @@ import PolicyLayout from '@/components/layout/PolicyLayout';
 
 export default function RefundPolicy() {
   return (
-    <PolicyLayout title="Refund and Dispute Policy" lastUpdated="May 2026">
+    <PolicyLayout title="Refund and Dispute Policy" lastUpdated="December 2026">
       <h2>1. Platform Fees</h2>
       <p>
-        Campaign creation fees ($20 per campaign) are non-refundable once a campaign has been published and made live on the platform. If a campaign was never published due to a technical error on our part, a full refund will be issued within 5–7 business days.
+        Starting a campaign is free, and we take no fee from donations. The optional Standard campaign fee ($20 per campaign) is non-refundable once the campaign has been published and made live on the platform. If a Standard campaign was never published due to a technical error on our part, a full refund will be issued within 5–7 business days.
       </p>
 
       <h2>2. Peer-to-Peer Donations</h2>
@@ -17,7 +17,7 @@ export default function RefundPolicy() {
 
       <h2>3. Share Reward Budgets</h2>
       <p>
-        Share reward budgets are non-refundable once distributed to sharers. Unused share budgets may be refunded within 14 days of the initial deposit, minus the 20% platform processing fee, upon written request to jbowser727@gmail.com.
+        Share reward budgets are non-refundable once distributed to sharers. Unused share budgets may be refunded within 14 days of the initial deposit, upon written request to jbowser727@gmail.com.
       </p>
 
       <h2>4. Sponsorship Payments</h2>
@@ -32,7 +32,7 @@ export default function RefundPolicy() {
 
       <h2>6. How to Request a Refund</h2>
       <p>
-        To request a refund on campaign creation fees or unused share budgets, please send an email with the following:
+        To request a refund on Standard campaign fees or unused share budgets, please send an email with the following:
       </p>
       <ul>
         <li>Email: <strong>jbowser727@gmail.com</strong></li>

@@ -1,0 +1,112 @@
+/* Giving: the donation steps, the thank-you page and upgrade requests. */
+.page { min-height: calc(100dvh - var(--header-h)); background: #fff; color: #15201a; font-family: var(--font-text), 'Segoe UI', sans-serif; font-size: 18px; line-height: 1.5; overflow-x: clip;
+  --green: #0b5e3f; --gold: #ffc233; --mist: #e3efe7; --paper: #f4f7f3; --soft: #4d5a52; --line: #cfd9d2; --ink: #15201a; --display: var(--font-display), 'Segoe UI', sans-serif; }
+.page :is(h1, h2, p, ul, ol, dl, dd) { margin: 0; padding: 0; color: inherit; }
+.page :is(a, button):focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 28px clamp(20px, 4vw, 48px) 96px; }
+.back { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-height: 44px; color: var(--green); font-weight: 600; text-decoration: none; }
+.back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back:hover span { text-decoration: underline; text-underline-offset: 4px; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: clamp(40px, 7vw, 110px); margin-top: 20px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; list-style: none; }
+.steps li { position: relative; padding-top: 14px; font-size: 16px; color: var(--soft); }
+.steps li::before, .steps li::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 5px; border-radius: 3px; background: var(--mist); }
+.steps li::after { background: var(--green); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.5s var(--ease-out); }
+.steps li[data-done]::after, .steps li[aria-current]::after { transform: none; }
+.steps li[aria-current] { color: var(--ink); font-weight: 600; }
+
+/* Each step folds up into place */
+.step { display: grid; gap: 24px; padding-top: 44px; transform-origin: 50% 0; animation: stepIn 0.5s var(--ease-out); }
+@keyframes stepIn { from { opacity: 0; transform: perspective(1200px) translateY(34px) rotateX(-20deg); } }
+.page h1 { font-family: var(--display); font-size: clamp(36px, 4.8vw, 62px); font-weight: 600; line-height: 1.02; letter-spacing: -0.042em; text-wrap: balance; outline: none; overflow-wrap: anywhere; }
+.step > p { max-width: 34em; color: var(--soft); }
+.amount { display: flex; align-items: baseline; border-bottom: 3px solid var(--line); font-family: var(--display); font-weight: 600; letter-spacing: -0.05em; }
+.amount:focus-within { border-color: var(--green); }
+.amount:has([aria-invalid]) { border-color: #b3261e; }
+.amount i { font-style: normal; font-size: 56px; color: var(--soft); }
+.amount input { width: 100%; min-width: 0; padding: 0 0 6px 6px; border: 0; outline: none; background: none; color: var(--ink); font: inherit; font-size: clamp(88px, 12vw, 136px) !important; /* phones force 16px on inputs */ line-height: 1.05; letter-spacing: inherit; appearance: textfield; -moz-appearance: textfield; }
+.amount input::-webkit-inner-spin-button, .amount input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; perspective: 700px; }
+.presets button { min-height: 60px; border: 0; border-radius: 14px; background: var(--paper); color: var(--ink); font: inherit; font-size: 20px; font-weight: 600; cursor: pointer; transition: background-color 0.2s, color 0.2s, transform 0.3s var(--ease-out), box-shadow 0.3s; }
+.presets button:hover { background: var(--mist); }
+.presets button[aria-pressed='true'] { background: var(--green); color: #fff; transform: rotateX(14deg) translateY(-5px); box-shadow: 0 16px 18px -10px rgba(7, 64, 41, 0.6); }
+.proof label { display: grid; justify-items: center; gap: 6px; padding: 36px 20px; border: 2px dashed #93a599; border-radius: 18px; font-weight: 600; text-align: center; cursor: pointer; transition: background-color 0.2s, border-color 0.2s; }
+.proof label:hover, .proof[data-over] label { background: var(--paper); border-color: var(--green); }
+.proof label:focus-within { outline: 3px solid var(--green); outline-offset: 3px; }
+.proof svg { color: var(--green); }
+.proof small { font-size: 16px; font-weight: 400; color: var(--soft); }
+.proof input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.proof p { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 20px; border-radius: 14px; background: var(--mist); }
+.proof p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.proof p button { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+.error { min-height: 27px; margin-top: 16px !important; color: #b3261e !important; font-weight: 500; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.layout .actions > :last-child { flex: 1 1 220px; max-width: 420px; }
+
+/* The receipt stands in space beside the steps */
+.side { perspective: 1200px; }
+.receipt { perspective: 1200px; }
+.side .receipt { position: sticky; top: calc(var(--header-h) + 40px); }
+.receipt > div { position: relative; padding: 30px 28px 46px; background: var(--paper); transform: rotateY(-16deg) rotateX(6deg); filter: drop-shadow(0 34px 24px rgba(21, 32, 26, 0.28)); }
+/* Torn lower edge */
+.receipt > div::after { content: ''; position: absolute; left: 0; right: 0; bottom: -11px; height: 12px; background: linear-gradient(135deg, var(--paper) 50%, transparent 0) 0 0 / 16px 12px repeat-x, linear-gradient(-135deg, var(--paper) 50%, transparent 0) 0 0 / 16px 12px repeat-x; }
+.receipt p { padding-bottom: 18px; border-bottom: 2px dashed var(--line); }
+.receipt p strong { display: block; font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.1; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.receipt p span { display: block; margin-top: 6px; font-size: 16px; color: var(--soft); }
+.receipt dl { display: grid; gap: 12px; padding-top: 18px; }
+.receipt dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 16px; }
+.receipt dt { color: var(--soft); }
+.receipt dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; animation: printed 0.35s var(--ease-out); }
+.receipt [data-strong] dd { font-family: var(--display); font-size: 34px; line-height: 1.1; letter-spacing: -0.035em; }
+@keyframes printed { from { opacity: 0; transform: translateY(-8px); } }
+.receipt > div:has(b) { padding-bottom: 72px; }
+.receipt b { position: absolute; right: -14px; bottom: -78px; display: grid; place-items: center; width: 132px; height: 132px; padding: 14px; border-radius: 50%; background: var(--gold); color: var(--ink); font-size: 16px; font-weight: 600; line-height: 1.15; text-align: center; transform: rotate(-12deg); box-shadow: 0 16px 20px -12px rgba(122, 82, 0, 0.7); animation: seal 0.5s 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
+@keyframes seal { from { opacity: 0; transform: rotate(18deg) scale(2.2); } }
+
+.thanks { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 380px); justify-content: space-between; align-items: center; gap: 64px; padding-top: 48px; }
+.thanks > div:first-child { display: grid; gap: 24px; }
+.thanks > div:first-child > p { max-width: 32em; font-size: 20px; color: var(--soft); }
+.thanks .receipt > div { animation: arrive 0.7s var(--ease-out) backwards; }
+@keyframes arrive { from { opacity: 0; transform: rotateY(-50deg) rotateX(20deg) translateY(60px); } }
+
+/* Upgrade request form */
+.fields { display: grid; gap: 28px; margin-top: 36px; }
+.fields > label, .fields legend { display: grid; gap: 8px; font-weight: 600; }
+.fields fieldset { margin: 0; padding: 0; border: 0; }
+.fields legend { padding: 0; margin-bottom: 12px; }
+.fields small { font-size: 16px; font-weight: 400; color: var(--soft); }
+.fields :is(input[type='number'], textarea) { width: 100%; min-height: 56px; padding: 12px 16px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-weight: 400; }
+.fields :is(input, textarea):focus { outline: none; border-color: var(--green); }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+.pair label { display: grid; gap: 8px; font-weight: 600; align-content: start; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips label { position: relative; cursor: pointer; }
+.chips input { position: absolute; opacity: 0; }
+.chips span { display: grid; place-items: center; min-height: 48px; padding: 0 20px; border-radius: 24px; background: var(--paper); font-weight: 500; transition: background-color 0.2s, color 0.2s; }
+.chips input:checked + span { background: var(--green); color: #fff; }
+.chips input:focus-visible + span { outline: 3px solid var(--green); outline-offset: 3px; }
+.note { padding: 16px 20px !important; border-radius: 14px; background: #fff2cf; }
+.lead { max-width: 34em; margin-top: 20px !important; color: var(--soft); }
+
+@media (max-width: 960px) {
+  .wrap { padding-top: 12px; padding-bottom: 140px; }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 8px; }
+  .step { padding-top: 32px; }
+  .steps li { font-size: 15px; }
+  .presets { grid-template-columns: repeat(3, 1fr); }
+  .side { margin-top: 44px; }
+  .side .receipt { position: static; max-width: 420px; margin: 0 auto; }
+  .side .receipt > div { transform: rotateX(16deg); transform-origin: 50% 0; }
+  .layout form > .actions[data-action-bar] { position: fixed; z-index: 900; left: 0; right: 0; bottom: 0; flex-wrap: nowrap; margin: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; box-shadow: 0 0 0 1px var(--line), 0 -18px 30px -22px rgba(21, 32, 26, 0.5); }
+  .layout form > .actions > :last-child { flex: 1; max-width: none; }
+  .error:empty { display: none; }
+  .thanks { grid-template-columns: minmax(0, 1fr); gap: 56px; padding-top: 28px; }
+  .thanks .receipt { max-width: 400px; width: 100%; margin: 0 auto; }
+  .thanks .receipt > div { transform: rotateX(14deg); }
+  .thanks .receipt b { right: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .step, .receipt dd, .receipt b, .thanks .receipt > div { animation: none; }
+  .steps li::after, .presets button { transition: none; }
+}

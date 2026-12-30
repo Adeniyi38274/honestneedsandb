@@ -1,608 +1,198 @@
 'use client'
 
 /**
- * /campaigns/[id]/upgrade — sponsor-side upgrade proposal form.
- *
- * A signed-in non-owner lands here from the "Help upgrade" button on
- * CampaignCard with ?role=sponsor. They can set the share-config (reward
- * budget, per-share amount, channels) and a short note, then submit — the
- * backend creates a pending request that only the campaign owner can approve.
+ * Where a supporter asks a campaign's owner to add share rewards. It only ever
+ * sends a request: the owner pays the rewards, so the owner decides.
  */
-
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams, useRouter, useSearchParams } from 'next/navigation'
+import { useState } from 'react'
 import Link from 'next/link'
-import styled from 'styled-components'
+import { useParams, useRouter } from 'next/navigation'
+import { ArrowLeft, Clock3, CloudOff, Gift, Send, UserRound } from 'lucide-react'
 import { toast } from 'react-toastify'
-import {
-  Sparkles,
-  ArrowLeft,
-  Send,
-  ShieldCheck,
-  Users,
-  DollarSign,
-  Share2,
-  Info,
-  CheckCircle2,
-} from 'lucide-react'
-
+import Receipt from '@/components/donation/Receipt'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
-import {
-  campaignUpgradeService,
-  newIdempotencyKey,
-  type UpgradeEligibility,
-} from '@/services/campaignUpgradeService'
-import { tk, DashboardGlobalStyle, fadeDown } from '@/styles/dashboardTokens'
+import StatePage, { PageLoader } from '@/components/StatePage'
+import { Button } from '@/components/ui/Button'
+import { useUpgradeEligibility } from '@/hooks/useCampaignUpgrade'
+import { campaignUpgradeService, newIdempotencyKey } from '@/services/campaignUpgradeService'
+import { count, dollars } from '@/utils/campaignFigures'
+import s from '@/components/donation/donate.module.css'
 
-// ─── Design-system scaffolding ──────────────────────────────────────────────
-const Page = styled.div`
-  min-height: 100vh;
-  background: ${tk.canvas};
-  font-family: 'DM Sans', sans-serif;
-  color: ${tk.body};
-`
-
-const Hero = styled.header`
-  background: ${tk.canvas};
-  border-bottom: 2px solid ${tk.blue};
-  padding: 24px 16px 20px;
-  @media (min-width: 640px) { padding: 32px 24px 24px; }
-  @media (min-width: 1024px) { padding: 40px 32px 28px; }
-`
-
-const HeroInner = styled.div`
-  max-width: 820px;
-  margin: 0 auto;
-  animation: ${fadeDown} 400ms ease both;
-`
-
-const BackLink = styled(Link)`
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: 'DM Mono', monospace;
-  font-size: 0.75rem;
-  color: ${tk.muted};
-  text-decoration: none;
-  margin-bottom: 12px;
-  transition: color 180ms;
-  &:hover { color: ${tk.blue}; }
-`
-
-const Eyebrow = styled.p`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: 'DM Mono', monospace;
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: ${tk.amberDark};
-  background: ${tk.amberLight};
-  padding: 4px 12px;
-  border-radius: 999px;
-  margin: 0 0 12px;
-`
-
-const Title = styled.h1`
-  font-family: 'Syne', sans-serif;
-  font-size: 1.6rem;
-  font-weight: 800;
-  background: linear-gradient(135deg, ${tk.heading} 0%, ${tk.blue} 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  margin: 0 0 6px;
-  letter-spacing: -0.5px;
-  line-height: 1.2;
-  @media (min-width: 640px) { font-size: 2rem; }
-`
-
-const Sub = styled.p`
-  font-size: 0.9rem;
-  color: ${tk.muted};
-  margin: 0;
-  line-height: 1.5;
-  max-width: 60ch;
-`
-
-const ContentWrap = styled.div`
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 20px 12px 48px;
-  @media (min-width: 640px) { padding: 24px 20px 56px; }
-  @media (min-width: 1024px) { padding: 32px 32px 64px; }
-`
-
-const Card = styled.section`
-  background: ${tk.white};
-  border: 1px solid ${tk.border};
-  border-radius: 14px;
-  padding: 20px;
-  margin-bottom: 18px;
-  animation: ${fadeDown} 350ms ease both;
-`
-
-const CardLabel = styled.h2`
-  font-family: 'Syne', sans-serif;
-  font-size: 1rem;
-  font-weight: 700;
-  color: ${tk.heading};
-  margin: 0 0 10px;
-  letter-spacing: -0.2px;
-`
-
-const Hint = styled.p`
-  font-family: 'DM Mono', monospace;
-  font-size: 0.75rem;
-  color: ${tk.muted};
-  margin: 0 0 14px;
-`
-
-const CampaignRow = styled.div`
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid ${tk.border};
-  &:last-child { border-bottom: none; }
-`
-
-const RowKey = styled.span`
-  font-family: 'DM Mono', monospace;
-  font-size: 0.72rem;
-  color: ${tk.muted};
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-`
-
-const RowVal = styled.span`
-  font-family: 'Syne', sans-serif;
-  font-size: 0.9rem;
-  color: ${tk.heading};
-  font-weight: 600;
-  text-align: right;
-  max-width: 60%;
-`
-
-// ─── Field styles ────────────────────────────────────────────────────────────
-const Field = styled.div`
-  margin-bottom: 16px;
-  &:last-child { margin-bottom: 0; }
-`
-
-const Label = styled.label`
-  display: block;
-  font-family: 'Syne', sans-serif;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: ${tk.heading};
-  margin-bottom: 6px;
-`
-
-const InputRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: ${tk.canvas};
-  border: 1.5px solid ${tk.border};
-  border-radius: 12px;
-  padding: 0 14px;
-  transition: all 180ms;
-  &:focus-within { border-color: ${tk.blue}; background: ${tk.white}; box-shadow: 0 0 0 4px ${tk.blueLight}; }
-
-  svg { color: ${tk.muted}; flex-shrink: 0; }
-`
-
-const Input = styled.input`
-  flex: 1;
-  height: 42px;
-  border: none;
-  background: transparent;
-  color: ${tk.body};
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.95rem;
-  &:focus { outline: none; }
-  &::placeholder { color: ${tk.muted}; }
-`
-
-const Textarea = styled.textarea`
-  width: 100%;
-  min-height: 90px;
-  padding: 10px 12px;
-  border: 1.5px solid ${tk.border};
-  border-radius: 12px;
-  background: ${tk.canvas};
-  color: ${tk.body};
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.95rem;
-  resize: vertical;
-  transition: all 180ms;
-  &:focus { outline: none; border-color: ${tk.blue}; background: ${tk.white}; box-shadow: 0 0 0 4px ${tk.blueLight}; }
-  &::placeholder { color: ${tk.muted}; }
-`
-
-const CharCount = styled.p`
-  font-family: 'DM Mono', monospace;
-  font-size: 0.7rem;
-  color: ${tk.muted};
-  margin: 6px 0 0;
-  text-align: right;
-`
-
-// ─── Platform chips ──────────────────────────────────────────────────────────
-const Chips = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-`
-
-const Chip = styled.button<{ $on: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1.5px solid ${(p) => (p.$on ? tk.blue : tk.border)};
-  background: ${(p) => (p.$on ? tk.blueLight : tk.white)};
-  color: ${(p) => (p.$on ? tk.blue : tk.body)};
-  font-family: 'DM Mono', monospace;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 180ms;
-
-  &:hover { border-color: ${tk.blue}; }
-`
-
-// ─── Soft note (owner payout not ready, etc) ────────────────────────────────
-const InfoNote = styled.div`
-  display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  background: ${tk.amberLight};
-  border: 1px solid ${tk.amber};
-  border-radius: 10px;
-  color: ${tk.amberDark};
-  font-size: 0.85rem;
-  line-height: 1.5;
-  margin-bottom: 18px;
-  animation: ${fadeDown} 300ms ease both;
-
-  svg { color: ${tk.amberDark}; flex-shrink: 0; margin-top: 2px; }
-`
-
-// ─── Actions ────────────────────────────────────────────────────────────────
-const Actions = styled.div`
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-`
-
-const SubmitBtn = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 22px;
-  border-radius: 12px;
-  border: none;
-  background: ${tk.blue};
-  color: ${tk.white};
-  font-family: 'Syne', sans-serif;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 6px 16px rgba(26, 95, 168, 0.2);
-  transition: all 180ms;
-  &:hover:not(:disabled) {
-    background: #0d4a8c;
-    transform: translateY(-1px);
-    box-shadow: 0 10px 22px rgba(26, 95, 168, 0.26);
-  }
-  &:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
-`
-
-const CancelBtn = styled(Link)`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 46px;
-  padding: 0 22px;
-  border-radius: 12px;
-  border: 1.5px solid ${tk.border};
-  background: ${tk.white};
-  color: ${tk.body};
-  font-family: 'Syne', sans-serif;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  text-decoration: none;
-  transition: all 180ms;
-  &:hover { border-color: ${tk.blue}; color: ${tk.blue}; background: ${tk.blueLight}; }
-`
-
-// ─── States ────────────────────────────────────────────────────────────────
-const StateCard = styled.div`
-  background: ${tk.white};
-  border: 1.5px dashed ${tk.border};
-  border-radius: 14px;
-  padding: 48px 24px;
-  text-align: center;
-  color: ${tk.muted};
-  svg { color: ${tk.blue}; opacity: 0.6; margin-bottom: 12px; }
-  h3 { font-family: 'Syne', sans-serif; color: ${tk.heading}; font-size: 1.1rem; margin: 0 0 6px; }
-  p { margin: 0; font-size: 0.9rem; }
-`
-
-const Skeleton = styled.div`
-  background: ${tk.white};
-  border: 1px solid ${tk.border};
-  border-radius: 14px;
-  height: 320px;
-  position: relative;
-  overflow: hidden;
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(26, 95, 168, 0.08), transparent);
-    animation: shimmer 1.4s infinite;
-  }
-  @keyframes shimmer {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(100%); }
-  }
-`
-
-// ─── Platform options ────────────────────────────────────────────────────────
 const PLATFORMS = [
-  { id: 'twitter', label: 'X / Twitter' },
-  { id: 'facebook', label: 'Facebook' },
-  { id: 'instagram', label: 'Instagram' },
-  { id: 'linkedin', label: 'LinkedIn' },
-  { id: 'tiktok', label: 'TikTok' },
-  { id: 'other', label: 'Other' },
-]
+  ['twitter', 'X'],
+  ['facebook', 'Facebook'],
+  ['instagram', 'Instagram'],
+  ['linkedin', 'LinkedIn'],
+  ['tiktok', 'TikTok'],
+  ['other', 'Other'],
+] as const
 
-// ─── Component ────────────────────────────────────────────────────────────────
-function UpgradeInner() {
-  const params = useParams()
+function UpgradeRequest() {
+  const { id } = useParams<{ id: string }>()
   const router = useRouter()
-  const sp = useSearchParams()
-  const id = Array.isArray(params?.id) ? params.id[0] : (params?.id as string | undefined)
-  const role = sp?.get('role') || 'sponsor'
-
-  const [el, setEl] = useState<UpgradeEligibility | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [working, setWorking] = useState(false)
-
+  const { data, isLoading, refetch, isFetching } = useUpgradeEligibility(id)
   const [budget, setBudget] = useState('100')
-  const [perShare, setPerShare] = useState('1')
-  const [channels, setChannels] = useState<string[]>(['twitter', 'facebook'])
+  const [reward, setReward] = useState('1')
+  const [platforms, setPlatforms] = useState<string[]>(['twitter', 'facebook'])
   const [reason, setReason] = useState('')
-  const [idemKey] = useState(() => newIdempotencyKey())
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [key] = useState(newIdempotencyKey)
 
-  useEffect(() => {
-    if (!id) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const data = await campaignUpgradeService.getEligibility(id)
-        if (!cancelled) setEl(data)
-      } catch (err: unknown) {
-        if (!cancelled) toast.error(err instanceof Error ? err.message : 'Could not load campaign')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [id])
+  const back = (
+    <Button as="link" href={`/campaigns/${id}`}>
+      Back to the campaign
+    </Button>
+  )
+  if (isLoading) return <PageLoader label="Loading the campaign" />
+  if (!data)
+    return (
+      <StatePage sign={<CloudOff />} title="This campaign didn’t load" actions={<><Button onClick={() => refetch()} isLoading={isFetching}>Try again</Button>{back}</>}>
+        <p>We couldn’t check whether it can have share rewards.</p>
+      </StatePage>
+    )
+  if (data.campaign.already_share_campaign)
+    return (
+      <StatePage sign={<Gift />} title="It already has share rewards" actions={back}>
+        <p>You can share this campaign and earn from its page today.</p>
+      </StatePage>
+    )
+  if (data.pending_upgrade)
+    return (
+      <StatePage sign={<Send />} title="A request is already waiting" actions={back}>
+        <p>The owner has been asked to add share rewards and hasn’t answered yet.</p>
+      </StatePage>
+    )
+  if (data.actor_role === 'creator')
+    return (
+      <StatePage sign={<UserRound />} title="This is your own campaign" actions={back}>
+        <p>You can add share rewards yourself, from the tools on your campaign page.</p>
+      </StatePage>
+    )
+  if (data.actor_role !== 'sponsor')
+    return (
+      <StatePage
+        sign={<Clock3 />}
+        title="Support it first, then ask"
+        actions={
+          <>
+            <Button as="link" href={`/campaigns/${id}/donate`}>
+              Donate
+            </Button>
+            <Button as="link" variant="outline" href={`/campaigns/${id}`}>
+              Back to the campaign
+            </Button>
+          </>
+        }
+      >
+        <p>People who have given to or shared a campaign, with an account at least a week old, can suggest share rewards.</p>
+      </StatePage>
+    )
 
-  const toggleChannel = (ch: string) => {
-    setChannels((prev) => (prev.includes(ch) ? prev.filter((x) => x !== ch) : [...prev, ch]))
-  }
+  const b = Math.round(Number(budget) * 100)
+  const r = Math.round(Number(reward) * 100)
+  const shares = b > 0 && r > 0 ? Math.floor(b / r) : 0
+  const note = data.reasons?.find((x) => !x.blocking && x.message)
 
-  const softNote = useMemo(() => el?.reasons?.find((r) => !r.blocking && r.message), [el])
-
-  const canSubmit = useMemo(() => {
-    const b = Number(budget)
-    const p = Number(perShare)
-    return !working && b > 0 && p > 0 && channels.length > 0 && el?.actor_role === 'sponsor'
-  }, [budget, channels.length, el?.actor_role, perShare, working])
-
-  const submit = useCallback(async () => {
-    if (!id || !canSubmit) return
-    setWorking(true)
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!(b > 0)) return setError('Enter a budget above $0.')
+    if (!(r > 0)) return setError('Enter a reward above $0.')
+    if (r > b) return setError('The reward for one share is more than the whole budget.')
+    if (!platforms.length) return setError('Choose at least one place to share.')
+    setError('')
+    setSending(true)
     try {
       await campaignUpgradeService.requestUpgradeForOther(id, {
-        budget: Number(budget),
-        reward_per_share: Number(perShare),
-        platforms: channels,
+        budget: b / 100,
+        reward_per_share: r / 100,
+        platforms,
         reason: reason.trim() || undefined,
-        idempotency_key: idemKey,
+        idempotency_key: key,
       })
-      toast.success(
-        'Request sent — the campaign owner will see it in their inbox and decide.',
-        { autoClose: 5000 }
-      )
-      // Return the sponsor to the campaign they just proposed on, not to
-      // /upgrade-requests?tab=mine — that tab shows community-pool asks the
-      // viewer has posted as an owner, not sponsor-proposals they've sent to
-      // other people's campaigns.
+      toast.success('Request sent. The owner will decide.')
       router.push(`/campaigns/${id}`)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not send request')
-    } finally {
-      setWorking(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Your request didn’t send. Please try again.')
+      setSending(false)
     }
-  }, [budget, canSubmit, channels, id, idemKey, perShare, reason, router])
+  }
 
   return (
-    <Page>
-      <DashboardGlobalStyle />
-
-      <Hero>
-        <HeroInner>
-          <BackLink href={`/campaigns/${id || ''}`}>
-            <ArrowLeft size={12} />
-            Back to campaign
-          </BackLink>
-          <Eyebrow>
-            <Sparkles size={12} />
-            {role === 'sponsor' ? 'Sponsor an upgrade' : 'Upgrade this campaign'}
-          </Eyebrow>
-          <Title>Lift this campaign to Share tier</Title>
-          <Sub>
-            Propose a share-to-earn setup. The owner has to approve before anything turns on —
-            you&apos;re sending them a request, not changing their campaign.
-          </Sub>
-        </HeroInner>
-      </Hero>
-
-      <ContentWrap>
-        {loading ? (
-          <Skeleton />
-        ) : !el || el.campaign.already_share_campaign ? (
-          <StateCard>
-            <ShieldCheck size={40} strokeWidth={1.5} />
-            <h3>Nothing to upgrade</h3>
-            <p>
-              {el?.campaign.already_share_campaign
-                ? 'This campaign is already a Share Campaign.'
-                : 'Campaign not found or not eligible for upgrade.'}
+    <div className={s.page}>
+      <div className={s.wrap}>
+        <Link href={`/campaigns/${id}`} className={s.back}>
+          <ArrowLeft size={20} aria-hidden /> <span>{data.campaign.title}</span>
+        </Link>
+        <div className={s.layout}>
+          <form onSubmit={send} noValidate>
+            <h1>Suggest rewards for sharing</h1>
+            <p className={s.lead}>
+              With share rewards, people earn when someone gives through their link. The owner pays the rewards, so nothing changes
+              unless they agree.
             </p>
-          </StateCard>
-        ) : (
-          <>
-            {softNote && (
-              <InfoNote>
-                <Info size={16} />
-                <div>{softNote.message}</div>
-              </InfoNote>
-            )}
-
-            <Card>
-              <CardLabel>Campaign</CardLabel>
-              <CampaignRow>
-                <RowKey>Title</RowKey>
-                <RowVal>{el.campaign.title}</RowVal>
-              </CampaignRow>
-              <CampaignRow>
-                <RowKey>Ref</RowKey>
-                <RowVal style={{ fontFamily: "'DM Mono', monospace", fontSize: '0.8rem' }}>
-                  {el.campaign.campaign_id}
-                </RowVal>
-              </CampaignRow>
-              <CampaignRow>
-                <RowKey>Current tier</RowKey>
-                <RowVal>Free Campaign</RowVal>
-              </CampaignRow>
-              <CampaignRow>
-                <RowKey>Will become</RowKey>
-                <RowVal>Share Campaign (pending owner approval)</RowVal>
-              </CampaignRow>
-            </Card>
-
-            <Card>
-              <CardLabel>Share rewards</CardLabel>
-              <Hint>Set the budget and per-share reward. The owner can adjust before approving.</Hint>
-
-              <Field>
-                <Label htmlFor="budget">Total reward budget (USD)</Label>
-                <InputRow>
-                  <DollarSign size={16} />
-                  <Input
-                    id="budget"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={budget}
-                    onChange={(e) => setBudget(e.target.value)}
-                    placeholder="100"
-                    disabled={working}
-                  />
-                </InputRow>
-              </Field>
-
-              <Field>
-                <Label htmlFor="per-share">Reward per verified share (USD)</Label>
-                <InputRow>
-                  <Share2 size={16} />
-                  <Input
-                    id="per-share"
-                    type="number"
-                    min="0.1"
-                    step="0.1"
-                    value={perShare}
-                    onChange={(e) => setPerShare(e.target.value)}
-                    placeholder="1"
-                    disabled={working}
-                  />
-                </InputRow>
-              </Field>
-
-              <Field>
-                <Label>Channels</Label>
-                <Hint>Where sharers can earn. Pick at least one.</Hint>
-                <Chips>
-                  {PLATFORMS.map((p) => {
-                    const on = channels.includes(p.id)
-                    return (
-                      <Chip
-                        key={p.id}
-                        type="button"
-                        $on={on}
-                        onClick={() => toggleChannel(p.id)}
-                        disabled={working}
-                      >
-                        {on && <CheckCircle2 size={12} />}
-                        {p.label}
-                      </Chip>
-                    )
-                  })}
-                </Chips>
-              </Field>
-            </Card>
-
-            <Card>
-              <CardLabel>Note to the owner (optional)</CardLabel>
-              <Hint>Tell them why you&apos;re proposing this. Short and personal works best.</Hint>
-              <Textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value.slice(0, 500))}
-                placeholder="e.g. Your campaign reached a lot of people this week — I think a share budget would push it further."
-                maxLength={500}
-                disabled={working}
-              />
-              <CharCount>{reason.length} / 500</CharCount>
-            </Card>
-
-            <Actions>
-              <SubmitBtn onClick={submit} disabled={!canSubmit}>
-                <Send size={16} />
-                {working ? 'Sending…' : 'Send request to owner'}
-              </SubmitBtn>
-              <CancelBtn href={`/campaigns/${id}`}>Cancel</CancelBtn>
-            </Actions>
-          </>
-        )}
-      </ContentWrap>
-    </Page>
+            <div className={s.fields}>
+              {note && <p className={s.note}>{note.message}</p>}
+              <div className={s.pair}>
+                <label>
+                  Total budget, in dollars
+                  <input type="number" inputMode="decimal" min={1} step="1" value={budget} onChange={(e) => setBudget(e.target.value)} />
+                </label>
+                <label>
+                  Reward for each gift, in dollars
+                  <input type="number" inputMode="decimal" min={0.1} step="0.1" value={reward} onChange={(e) => setReward(e.target.value)} />
+                </label>
+              </div>
+              <fieldset>
+                <legend>Where can people share it?</legend>
+                <div className={s.chips}>
+                  {PLATFORMS.map(([value, name]) => (
+                    <label key={value}>
+                      <input
+                        type="checkbox"
+                        checked={platforms.includes(value)}
+                        onChange={(e) => setPlatforms(e.target.checked ? [...platforms, value] : platforms.filter((x) => x !== value))}
+                      />
+                      <span>{name}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label>
+                A note to the owner (optional)
+                <textarea rows={4} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+              </label>
+            </div>
+            <p role="alert" className={s.error}>
+              {error}
+            </p>
+            <div className={s.actions}>
+              <Button type="submit" size="lg" isLoading={sending}>
+                Send request
+              </Button>
+            </div>
+          </form>
+          <aside className={s.side} aria-label="What you’re suggesting">
+            <Receipt
+              title={data.campaign.title}
+              lines={[
+                ['Rewards', shares ? count(shares) : 'None yet', true],
+                ['Budget', b > 0 ? dollars(b) : 'None yet'],
+                ['For each gift', r > 0 ? dollars(r) : 'None yet'],
+                ['Paid by', 'The owner, if they agree'],
+              ]}
+            />
+          </aside>
+        </div>
+      </div>
+    </div>
   )
 }
 
 export default function SponsorUpgradePage() {
-  // UpgradeInner calls useSearchParams() (for ?role=); Next.js >=15 requires
-  // a Suspense boundary around any component that does, or `next build` fails
-  // with a prerender error on this route.
   return (
     <ProtectedRoute>
-      <Suspense fallback={null}>
-        <UpgradeInner />
-      </Suspense>
+      <UpgradeRequest />
     </ProtectedRoute>
   )
 }

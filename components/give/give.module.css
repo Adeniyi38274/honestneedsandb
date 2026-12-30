@@ -1,0 +1,107 @@
+/* What a supporter has given, prayed and been matched with. Page, rows and facts come from account.module.css. */
+.nav { margin-bottom: 30px; }
+.lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 24px 64px; padding: 14px 0 clamp(48px, 6vw, 76px); }
+.lead h1 { font-size: clamp(64px, 10vw, 132px); line-height: 0.9; }
+.lead h1[data-words] { font-size: clamp(42px, 6.4vw, 84px); line-height: 0.98; }
+
+/* ── Your last gift, as paper ── */
+.slip { max-width: 400px; width: 100%; margin: 0 auto; }
+.slip > div { transform: rotateY(-18deg) rotateX(9deg); transition: transform 0.7s var(--ease-out); }
+.lead:hover .slip > div { transform: rotateY(-4deg) rotateX(2deg); }
+
+/* ── Layers: each cause is a slab as thick as its share. Scrolling lifts them apart. ── */
+.scene { --p: 0.4; --w: 250px; --d: 190px; display: grid; place-items: center; min-height: 460px; perspective: 1500px; }
+.layers { position: relative; width: var(--w); height: var(--tall); transform-style: preserve-3d; transform: rotateX(-26deg) rotateY(calc(-52deg + var(--p) * 30deg)); }
+.layer { position: absolute; left: 0; bottom: var(--from); width: 100%; height: var(--h); transform-style: preserve-3d; transform: translateY(calc(var(--i) * var(--p) * -15px)); }
+.layer i { position: absolute; left: 0; bottom: 0; background: var(--c); }
+.layer i:nth-child(1) { width: 100%; height: 100%; transform: translateZ(calc(var(--d) / 2)); }
+.layer i:nth-child(2) { left: calc((var(--w) - var(--d)) / 2); width: var(--d); height: 100%; background: color-mix(in srgb, var(--c) 80%, #000); transform: rotateY(90deg) translateZ(calc(var(--w) / 2)); }
+.layer i:nth-child(3) { bottom: auto; top: calc(var(--d) / -2); width: 100%; height: var(--d); background: color-mix(in srgb, var(--c) 80%, #fff); transform: rotateX(90deg); }
+.causes { margin-top: 26px !important; border-top: 1px solid var(--line); }
+.causes li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.causes i { width: 26px; height: 26px; border-radius: 7px; background: var(--c); }
+.causes span { font-weight: 600; overflow-wrap: anywhere; }
+.causes small { display: block; font-size: 16px; font-weight: 400; color: var(--soft); }
+.causes strong { font-family: var(--display); font-size: 26px; font-weight: 600; letter-spacing: -0.035em; }
+
+/* ── The list of gifts ── */
+.gifts { display: grid; gap: 12px; margin-top: 26px !important; transition: opacity 0.2s; }
+.gifts[data-stale] { opacity: 0.5; }
+.gifts button { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 28px; width: 100%; padding: 22px 24px; border: 0; border-radius: 18px; background: var(--paper); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 0.2s; }
+.gifts button:hover { background: var(--mist); }
+.gifts button:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+.gifts strong { font-family: var(--display); font-size: 34px; font-weight: 600; line-height: 1; letter-spacing: -0.045em; }
+.gifts span { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.gifts span small { display: block; font-size: 16px; font-weight: 400; color: var(--soft); }
+.gifts svg { color: var(--green); }
+.state { display: inline-flex; align-items: center; gap: 9px; font-style: normal; font-size: 16px; font-weight: 600; }
+.state::before { content: ''; width: 11px; height: 11px; border-radius: 50%; background: #d99a0b; }
+.state[data-state='verified']::before { background: #16a06a; }
+.state[data-state='rejected']::before { background: #b3261e; }
+.state[data-state='refunded']::before { background: #93a599; }
+
+/* ── Matches: every photo is a door that swings open as it scrolls in ── */
+.doors { display: grid; gap: clamp(44px, 6vw, 84px); margin-top: 40px !important; }
+.doors > li { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: 28px clamp(28px, 5vw, 72px); }
+.doors > li:nth-child(even) > :first-child { order: 2; }
+.frame { display: block; aspect-ratio: 16 / 10.5; border-radius: 22px; background: var(--mist); perspective: 1500px; view-timeline: --door; }
+.frame > span { position: relative; display: block; height: 100%; border-radius: 22px; overflow: hidden; transform-origin: 0 50%; }
+.doors > li:nth-child(even) .frame > span { transform-origin: 100% 50%; }
+.frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.frame span span { display: grid; place-items: center; width: 100%; height: 100%; background: var(--green); color: var(--gold); font-family: var(--display); font-size: 120px; font-weight: 600; }
+@supports (animation-timeline: view()) {
+  .frame > span { animation: door linear both; animation-timeline: --door; animation-range: entry 10% cover 42%; }
+  .doors > li:nth-child(even) .frame > span { animation-name: doorBack; }
+}
+@keyframes door { from { transform: rotateY(-74deg); } }
+@keyframes doorBack { from { transform: rotateY(74deg); } }
+.why { margin-top: 14px !important; padding-left: 18px !important; border-left: 4px solid var(--gold); }
+.doors h2 { font-size: clamp(27px, 3vw, 40px); }
+.doors h2 a { color: inherit; text-decoration: none; }
+.doors h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.doors .where { margin-bottom: 8px; color: var(--soft); }
+.doors .meter { margin-top: 22px; }
+.doors .meter p { margin-bottom: 9px; color: var(--soft); }
+.doors .meter strong { font-family: var(--display); font-size: 27px; font-weight: 600; letter-spacing: -0.035em; color: var(--ink); }
+.doors .act { margin-top: 24px; }
+.skills { display: grid; gap: 18px; margin-top: 34px; max-width: 640px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 11px; background: var(--mist); color: var(--deep); font: inherit; font-weight: 600; cursor: pointer; }
+.chips button:hover { background: #d3e5da; }
+
+/* ── Prayers ── */
+.prayers { display: grid; gap: 14px; margin-top: 30px !important; }
+.prayers > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 14px 28px; padding: 26px 28px; border-radius: 20px; background: var(--paper); }
+.prayers blockquote { margin: 0 0 10px; font-size: 21px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+.prayers p { color: var(--soft); font-size: 16px; }
+
+/* ── Inside the pop-up, outside .page ── */
+.sheet { --green: #0b5e3f; --gold: #ffc233; --paper: #f4f7f3; --line: #d9e1db; --soft: #4d5a52; --ink: #15201a; --display: var(--font-display); display: grid; gap: 30px; }
+.sheet p { margin: 0; }
+.sheet .paper { margin: 0 12px; }
+.sheet .paper > div { transform: rotateX(8deg); }
+.sheet .note { padding: 18px 20px; border-radius: 14px; background: #f4f7f3; }
+.sheet .note strong { display: block; }
+.sheet .ask { display: grid; gap: 14px; }
+.sheet .row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 900px) {
+  .lead { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
+  .scene { --w: 178px; --d: 136px; min-height: 380px; }
+  .gifts button { grid-template-columns: minmax(0, 1fr) auto; padding: 20px; }
+  .gifts button > span { grid-column: 1 / -1; order: 3; }
+  .gifts button > svg { display: none; }
+}
+@media (max-width: 700px) {
+  .doors > li { grid-template-columns: minmax(0, 1fr); }
+  .doors > li:nth-child(even) > :first-child { order: 0; }
+  .doors .frame { margin: 0 -20px; border-radius: 0; }
+  .doors .frame > span { border-radius: 0; }
+  .prayers > li { grid-template-columns: minmax(0, 1fr); padding: 22px 20px; }
+  .nav { margin: 0 -20px 22px; padding: 8px 12px !important; gap: 4px !important; }
+  .nav a { flex: 1; justify-content: center; padding: 0 8px !important; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame > span { animation: none; }
+  .slip > div { transition: none; }
+}

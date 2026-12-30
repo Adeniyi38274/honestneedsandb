@@ -1,0 +1,46 @@
+.tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 40px; perspective: 1100px; }
+.tools button { display: grid; justify-items: start; align-content: space-between; min-height: 116px; padding: 18px; border: 0; border-radius: 16px; background: var(--mist); color: var(--deep); font: inherit; font-weight: 600; cursor: pointer; transform-origin: 50% 100%; transition: transform 0.45s var(--ease-out), background-color 0.2s, color 0.2s, box-shadow 0.45s; }
+.tools button:hover { background: #d2e4d9; }
+.tools button[aria-pressed='true'] { background: var(--green); color: #fff; transform: translateY(-8px) rotateX(10deg); box-shadow: 0 26px 22px -16px rgba(7, 64, 41, 0.6); }
+.helper { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; gap: clamp(30px, 5vw, 80px); padding-top: clamp(48px, 6vw, 76px); }
+.helper form, .helper > div:first-child > div { margin-top: 28px; }
+.helper > div:first-child > p[role] { margin-top: 18px; }
+
+/* The answer is written on a sheet that lies down while it's being made */
+.sheet { min-height: 260px; perspective: 1500px; }
+.sheet > div { display: grid; gap: 28px; min-height: 260px; padding: clamp(24px, 3vw, 40px); border-radius: 22px; background: var(--paper); transform-origin: 50% 100%; animation: standUp 0.7s var(--ease-out); align-content: start; }
+.sheet[data-busy] > div { animation: lieDown 0.7s var(--ease-out) forwards; }
+@keyframes standUp { from { transform: rotateX(38deg); } }
+@keyframes lieDown { to { transform: rotateX(38deg); } }
+.lines { display: grid; gap: 17px; }
+.lines i { height: 13px; border-radius: 7px; background: #cfdcd4; transform-origin: 0 50%; animation: writeLine 1.5s ease-in-out infinite alternate; }
+.lines i:nth-of-type(even) { animation-delay: 0.35s; }
+@keyframes writeLine { from { transform: scaleX(0.25); } }
+.plain { padding: 12px 16px !important; border-radius: 12px; background: #fff0c9; font-weight: 500; }
+.text { white-space: pre-line; overflow-wrap: anywhere; }
+.block > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.block > p { margin-top: 6px !important; white-space: pre-line; overflow-wrap: anywhere; }
+.block button { display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: #fff; color: var(--green); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.block button:hover { background: var(--mist); }
+.list ul { margin-top: 8px !important; }
+.list li { padding: 13px 0; border-top: 1px solid var(--line); }
+.fix { padding-top: 18px; border-top: 3px solid var(--green); }
+.fix small { font-size: 16px; color: var(--soft); }
+.fix p { margin-top: 5px !important; }
+.person { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
+.person button { display: grid; place-items: center; width: 48px; height: 56px; border: 0; border-radius: 12px; background: var(--paper); color: inherit; cursor: pointer; }
+.chat { display: flex; flex-direction: column; gap: 16px; padding: clamp(18px, 2.4vw, 30px); border-radius: 22px; background: var(--paper); }
+.chat [role='log'] { display: grid; align-content: start; gap: 12px; min-height: 260px; max-height: 480px; overflow-y: auto; }
+.chat [role='log'] > div:not(:empty) { justify-self: start; max-width: 88%; padding: 14px 18px; border-radius: 18px 18px 18px 5px; background: #fff; overflow-wrap: anywhere; white-space: pre-line; }
+.chat [role='log'] > div[data-mine] { justify-self: end; border-radius: 18px 18px 5px 18px; background: var(--green); color: #fff; }
+.chat ul { margin-top: 10px !important; }
+.chat li { padding: 8px 0; border-top: 1px solid var(--line); }
+.chat form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin: 0; }
+@media (max-width: 860px) { .helper { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .tools { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .tools button { grid-column: span 2; min-height: 92px; padding: 14px; font-size: 16px; }
+  .tools button:nth-child(n + 4) { grid-column: span 3; }
+  .sheet > div, .chat { margin: 0 -20px; border-radius: 0; padding: 30px 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .sheet > div, .sheet[data-busy] > div, .lines i { animation: none; } }

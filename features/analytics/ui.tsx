@@ -98,7 +98,7 @@ const BarFill = styled.div<{ $pct: number }>`
   height: 100%;
   width: ${(p) => Math.max(2, Math.min(100, p.$pct))}%;
   border-radius: ${BORDER_RADIUS.FULL};
-  background: linear-gradient(90deg, #D4870A, #F5C961);
+  background: linear-gradient(90deg, #FFC233, #FFD367);
 `
 
 export interface BarDatum {
@@ -167,7 +167,7 @@ export function ScoreGauge({ score, rating }: { score: number; rating: string })
     rating === 'high'
       ? COLORS.SUCCESS
       : rating === 'moderate'
-        ? '#1A5FA8'
+        ? '#0B5E3F'
         : rating === 'low'
           ? COLORS.WARNING
           : COLORS.ERROR
@@ -194,7 +194,7 @@ export const Spinner = styled.div`
   margin: ${SPACING[8]} auto;
   border-radius: 50%;
   border: 3px solid ${COLORS.BORDER};
-  border-top-color: #D4870A;
+  border-top-color: #FFC233;
   animation: an-spin 0.9s linear infinite;
   @keyframes an-spin {
     to {

@@ -1,19 +1,8 @@
-'use client'
+import type { Metadata } from 'next'
+import SponsorResults from '@/components/sponsor/SponsorResults'
 
-/** AN-06 — Sponsor ROI Analytics (self). */
+export const metadata: Metadata = { title: 'Your sponsorships' }
 
-import { ProtectedRoute } from '@/components/ProtectedRoute'
-import { SponsorROI } from '@/features/analytics'
-import { Page, Container } from '@/features/analytics/ui'
-
-export default function SponsorROIPage() {
-  return (
-    <ProtectedRoute>
-      <Page>
-        <Container>
-          <SponsorROI />
-        </Container>
-      </Page>
-    </ProtectedRoute>
-  )
+export default function Page() {
+  return <SponsorResults />
 }

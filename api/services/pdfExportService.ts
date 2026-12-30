@@ -37,18 +37,18 @@ export const generateFlyerPDF = async (config: PDFGenerationConfig): Promise<Blo
       <div style="text-align: center; height: 100%;">
         <!-- Header -->
         <div style="margin-bottom: 20px;">
-          <h1 style="font-size: 28px; margin: 0; color: ${config.primaryColor || '#3b82f6'}; font-weight: bold;">
+          <h1 style="font-size: 28px; margin: 0; color: ${config.primaryColor || '#0b5e3f'}; font-weight: bold;">
             Help Us Reach Our Goal
           </h1>
           <p style="font-size: 14px; color: #666; margin: 5px 0 0 0;">Campaign by ${config.creatorName}</p>
         </div>
 
         <!-- Campaign Title and Description -->
-        <div style="background: ${config.secondaryColor || '#f3f4f6'}; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
-          <h2 style="font-size: 20px; margin: 0 0 10px 0; color: #1f2937;">
+        <div style="background: ${config.secondaryColor || '#f4f7f3'}; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+          <h2 style="font-size: 20px; margin: 0 0 10px 0; color: #15201a;">
             ${config.campaignTitle}
           </h2>
-          <p style="font-size: 12px; color: #4b5563; margin: 0; line-height: 1.5;">
+          <p style="font-size: 12px; color: #4d5a52; margin: 0; line-height: 1.5;">
             ${config.campaignDescription.substring(0, 200)}${config.campaignDescription.length > 200 ? '...' : ''}
           </p>
         </div>
@@ -56,11 +56,11 @@ export const generateFlyerPDF = async (config: PDFGenerationConfig): Promise<Blo
         <!-- QR Code Section -->
         <div style="margin: 30px 0; display: flex; flex-direction: column; align-items: center;">
           <p style="font-size: 12px; color: #666; margin: 0 0 10px 0; font-weight: bold;">Scan to Donate Now:</p>
-          <img src="${config.qrCodeDataUrl}" style="width: 150px; height: 150px; border: 2px solid ${config.primaryColor || '#3b82f6'}; border-radius: 4px;" alt="QR Code" />
+          <img src="${config.qrCodeDataUrl}" style="width: 150px; height: 150px; border: 2px solid ${config.primaryColor || '#0b5e3f'}; border-radius: 4px;" alt="QR Code" />
         </div>
 
         <!-- Call to Action -->
-        <div style="background: ${config.primaryColor || '#3b82f6'}; color: white; padding: 15px; border-radius: 8px; margin: 20px 0;">
+        <div style="background: ${config.primaryColor || '#0b5e3f'}; color: white; padding: 15px; border-radius: 8px; margin: 20px 0;">
           <p style="font-size: 14px; font-weight: bold; margin: 0;">
             Visit: ${config.donateUrl}
           </p>

@@ -27,10 +27,13 @@
     "empty": "No campaigns yet.",
     "goal_progress": "{raised} raised of {goal}",
     "explore_eyebrow": "Making a difference",
-    "explore_title": "Explore Campaigns",
-    "explore_subtitle": "Discover initiatives making a real impact in communities around the world",
-    "loading": "Loading campaigns…",
-    "no_results": "No campaigns found",
-    "filters": "Filters"
+    "explore_title": "Find a need you can meet",
+    "explore_subtitle": "Give money, time or a share. Every campaign here was posted by someone asking their community for help.",
+    "loading": "Loading campaigns",
+    "no_results": "No campaigns match yet",
+    "filters": "Filters",
+    "search": "Search campaigns",
+    "sort": "Sort by",
+    "clear": "Clear all"
   }
 }

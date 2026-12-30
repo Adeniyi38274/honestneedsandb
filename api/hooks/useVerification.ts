@@ -40,11 +40,13 @@ export function useVerifyPhone() {
   })
 }
 
-export function useConfirmEmail() {
+export function useSendEmailLink() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (verified?: boolean) => verificationService.confirmEmail(verified),
-    onSuccess: () => invalidateTrust(qc),
+    mutationFn: () => verificationService.sendEmailLink(),
+    onSuccess: (r) => {
+      if (r.already_verified) invalidateTrust(qc)
+    },
   })
 }
 

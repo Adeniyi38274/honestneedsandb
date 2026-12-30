@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { paymentMethodService } from '../services/paymentMethodService'
-import { PaymentMethod } from '@/components/campaign/AddPaymentMethodForm'
+import type { PaymentMethod } from '@/types/paymentMethod'
 import { useCallback } from 'react'
 
 interface PaymentMethodResponse {

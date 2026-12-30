@@ -16,11 +16,9 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import styled from 'styled-components'
 import { usePathname } from 'next/navigation'
 import { Sparkles, X } from 'lucide-react'
 import { toast } from 'react-toastify'
-import { gradients } from '@/styles/honestNeedBrand'
 import { useIsAuthenticated } from '@/hooks/useAuth'
 import {
   useResponderSend,
@@ -31,51 +29,8 @@ import {
 import { aiService } from '@/api/services/aiService'
 import type { ResponderMessage } from '@/types/ai'
 import AIResponderPanel from './AIResponderPanel'
-
-// id="hn-ai-btn" — lets FloatingBottomNav lift/stack this above the mobile nav.
-const LaunchButton = styled.button<{ $open: boolean }>`
-  position: fixed;
-  bottom: 24px;
-  right: 84px; /* sits to the left of the 48px music button at right:24px */
-  z-index: 10000;
-  width: 52px;
-  height: 52px;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: ${({ $open }) => ($open ? 'rgba(16,36,58,0.85)' : gradients.sky)};
-  color: #fff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 18px rgba(28, 155, 216, 0.45);
-  transition: transform 0.2s ease, filter 0.2s ease;
-  &:hover { transform: scale(1.08); filter: brightness(1.08); }
-
-  @media (max-width: 520px) {
-    right: 80px;
-    bottom: 24px;
-  }
-`
-
-const PulseRing = styled.span`
-  position: fixed;
-  bottom: 24px;
-  right: 84px;
-  z-index: 9999;
-  width: 52px;
-  height: 52px;
-  border-radius: 9999px;
-  border: 2px solid rgba(41, 171, 226, 0.5);
-  animation: hn-ai-pulse 2.2s ease-out infinite;
-  pointer-events: none;
-
-  @keyframes hn-ai-pulse {
-    0%   { transform: scale(1);   opacity: 0.7; }
-    100% { transform: scale(1.7); opacity: 0;   }
-  }
-  @media (max-width: 520px) { right: 80px; }
-`
+import { useTucked } from '../layout/useTucked'
+import s from '../layout/floating.module.css'
 
 /** Best-effort extraction of a campaign id from the current path. */
 function campaignIdFromPath(pathname: string | null): string | undefined {
@@ -90,6 +45,7 @@ function campaignIdFromPath(pathname: string | null): string | undefined {
 export default function AIResponderWidget() {
   const isAuthenticated = useIsAuthenticated()
   const pathname = usePathname()
+  const tucked = useTucked()
 
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<'chat' | 'history'>('chat')
@@ -150,17 +106,11 @@ export default function AIResponderWidget() {
           },
         ])
       } catch (err) {
-        console.error('[AIResponder] send failed', err)
-        toast.error('The AI Responder is unavailable right now. Please try again.')
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content:
-              "I couldn't reach the assistant just now. Please try again in a moment, or contact support if it persists.",
-            created_at: new Date().toISOString(),
-          },
-        ])
+        console.error('[Assistant] send failed', err)
+        // Put the question back in the box, so trying again doesn't repeat it.
+        setInput(content)
+        setMessages((prev) => prev.slice(0, -1))
+        toast.error('That didn’t send. Try again in a moment.')
       }
     },
     [input, conversationId, pathname, campaignId, sendMutation]
@@ -178,7 +128,7 @@ export default function AIResponderWidget() {
       setRating(session.satisfaction?.rating ?? null)
     } catch (err) {
       console.error('[AIResponder] load session failed', err)
-      toast.error('Could not open that conversation.')
+      toast.error('That chat didn’t open. Try again.')
       setView('history')
     } finally {
       setLoadingSession(false)
@@ -190,10 +140,10 @@ export default function AIResponderWidget() {
     try {
       await handoffMutation.mutateAsync({ conversationId })
       setHandoffRequested(true)
-      toast.success('Our support team has been notified.')
+      toast.success('Passed to our support team')
     } catch (err) {
       console.error('[AIResponder] handoff failed', err)
-      toast.error('Could not reach support. Please try again.')
+      toast.error('That didn’t reach our support team. Try again.')
     }
   }, [conversationId, handoffMutation])
 
@@ -203,9 +153,11 @@ export default function AIResponderWidget() {
       setRating(value)
       try {
         await rateMutation.mutateAsync({ conversationId, rating: value })
-        toast.success('Thanks for your feedback!')
+        toast.success('Thanks for rating this chat')
       } catch (err) {
-        console.error('[AIResponder] rating failed', err)
+        console.error('[Assistant] rating failed', err)
+        setRating(null)
+        toast.error('Your rating wasn’t saved. Try again.')
       }
     },
     [conversationId, rateMutation]
@@ -216,21 +168,22 @@ export default function AIResponderWidget() {
 
   // The chat composer lives at the bottom of /messages; this launcher covered
   // its send button on mobile (user-reported). Hide it there.
-  if (pathname?.startsWith('/messages')) return null
+  if (pathname?.startsWith('/messages') || pathname?.startsWith('/admin')) return null
 
   return (
     <>
-      {!open && <PulseRing id="hn-ai-pulse" aria-hidden="true" />}
-      <LaunchButton
+      <button
+        type="button"
         id="hn-ai-btn"
-        $open={open}
+        className={`${s.round} ${s.assistant}`}
         onClick={() => setOpen((o) => !o)}
-        aria-label={open ? 'Close AI Responder' : 'Open AI Responder'}
+        aria-label={open ? 'Close the assistant' : 'Ask the assistant'}
         aria-expanded={open}
-        title="AI Responder — your HonestNeed guide"
+        data-tucked={tucked && !open}
+        title="Ask the assistant"
       >
         {open ? <X size={22} /> : <Sparkles size={24} />}
-      </LaunchButton>
+      </button>
 
       {open && (
         <AIResponderPanel

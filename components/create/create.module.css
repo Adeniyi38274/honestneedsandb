@@ -1,0 +1,147 @@
+/* Starting a campaign. Page, steps and fields come from account.module.css. */
+
+/* Three sides around an upright axis: each sits (width / 2√3) out from the middle. */
+.column { --w: 300px; --h: 400px; height: 470px; display: grid; place-items: center; perspective: 1500px; touch-action: pan-y; cursor: grab; user-select: none; }
+.column[data-held] { cursor: grabbing; }
+.column > div { position: relative; width: var(--w); height: var(--h); transform-style: preserve-3d; transform: rotateX(-13deg) rotateY(calc(-24deg - var(--side) * 120deg + var(--drag, 0deg))); transition: transform 1.1s var(--ease-out); }
+.column[data-held] > div { transition: none; }
+.column[data-spin] > div { animation: turn 3.2s var(--ease-out); }
+@keyframes turn { from { transform: rotateX(-13deg) rotateY(-1104deg); } }
+.column section { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 26px; overflow: hidden; backface-visibility: hidden; background: var(--mist); color: var(--ink); }
+.column section:nth-child(1) { transform: translateZ(calc(var(--w) * 0.2887)); }
+.column section:nth-child(2) { transform: rotateY(120deg) translateZ(calc(var(--w) * 0.2887)); background: var(--green); color: #fff; }
+.column section:nth-child(3) { transform: rotateY(240deg) translateZ(calc(var(--w) * 0.2887)); background: var(--gold); }
+/* The lid, a triangle the same width as each side */
+.column div > i { position: absolute; left: 0; top: calc(var(--w) * -0.433); width: var(--w); height: calc(var(--w) * 0.866); background: var(--deep); clip-path: polygon(0 100%, 100% 100%, 50% 0); transform: translateZ(calc(var(--w) * -0.1443)) rotateX(90deg); }
+.column img { position: absolute; inset: 0 0 38%; width: 100%; height: 62%; object-fit: cover; pointer-events: none; }
+.column .nophoto { position: absolute; inset: 0 0 38%; display: grid; place-items: center; background: var(--green); color: var(--gold); font-family: var(--display); font-size: 130px; font-weight: 600; letter-spacing: -0.06em; }
+.column section:nth-child(1) { justify-content: flex-start; padding-top: calc(var(--h) * 0.62 + 20px); }
+.column strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--display); font-size: 25px; font-weight: 600; line-height: 1.12; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.column small { font-size: 16px; }
+.column b { font-family: var(--display); font-size: 62px; font-weight: 600; line-height: 0.95; letter-spacing: -0.055em; overflow-wrap: anywhere; }
+.column b[data-long] { font-size: 44px; }
+.column ul { display: grid; gap: 2px; }
+.column li { padding: 9px 0; border-top: 1px solid rgba(21, 32, 26, 0.25); font-weight: 600; }
+
+.saved { margin-top: 20px !important; font-size: 16px; color: var(--soft); text-align: center; }
+
+/* Two big doors: what kind of campaign */
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; perspective: 1400px; }
+.kind { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; min-height: 300px; padding: 26px; border-radius: 24px; background: var(--paper); cursor: pointer; transition: transform 0.6s var(--ease-out), background-color 0.25s, color 0.25s, box-shadow 0.4s; }
+.kind:first-child { transform-origin: 0 50%; }
+.kind:last-child { transform-origin: 100% 50%; }
+.kind:hover { background: var(--mist); }
+.kind svg { width: 54px; height: 54px; color: var(--green); transition: color 0.25s; }
+.kind strong { display: block; margin-bottom: 8px; font-family: var(--display); font-size: 28px; font-weight: 600; line-height: 1.05; letter-spacing: -0.035em; }
+.kind input { position: absolute; top: 26px; right: 26px; width: 26px; height: 26px; margin: 0; accent-color: var(--gold); }
+.kind:has(input:checked) { background: var(--green); color: #fff; box-shadow: 0 34px 34px -24px rgba(7, 64, 41, 0.6); }
+.kind:first-child:has(input:checked) { transform: rotateY(11deg); }
+.kind:last-child:has(input:checked) { transform: rotateY(-11deg); }
+.kind:has(input:checked) svg { color: var(--gold); }
+.kind:has(input:focus-visible) { outline: 3px solid var(--green); outline-offset: 3px; }
+
+/* The two plans use the same doors, with a price and a list on each */
+.plans .kind { justify-content: flex-start; gap: 24px; }
+.plans .kind strong { margin: 0; }
+.plans .kind b { display: block; margin: 10px 0 12px; font-family: var(--display); font-size: 76px; font-weight: 600; line-height: 0.9; letter-spacing: -0.06em; }
+.plans ul { display: grid; gap: 11px; margin: auto 0 0; padding: 20px 0 0; border-top: 1px solid var(--line); list-style: none; }
+.plans li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; line-height: 1.35; }
+.plans .kind li svg { width: 20px; height: 20px; margin-top: 2px; }
+.plans .kind:has(input:checked) ul { border-color: rgba(255, 255, 255, 0.3); }
+.plans .kind:last-child:has(input:checked) { background: var(--gold); color: var(--ink); box-shadow: 0 34px 34px -24px rgba(120, 82, 0, 0.55); }
+.plans .kind:last-child:has(input:checked) svg { color: var(--deep); }
+.plans .kind:last-child:has(input:checked) ul { border-color: rgba(21, 32, 26, 0.25); }
+.plans .kind:last-child input { accent-color: var(--green); }
+.column em { position: absolute; left: 18px; top: 18px; padding: 6px 13px; border-radius: 8px; background: var(--gold); color: var(--ink); font-size: 16px; font-style: normal; font-weight: 600; animation: pin 0.5s var(--ease-out); }
+@keyframes pin { from { opacity: 0; transform: translateY(-26px) rotate(-14deg); } }
+.unpaid { padding: 18px 22px !important; border-radius: 16px; background: var(--mist); }
+
+/* Needs: drawers that open one at a time */
+.drawers { border-top: 1px solid var(--line); perspective: 1200px; }
+.drawers > li { border-bottom: 1px solid var(--line); }
+.drawers > li > button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 68px; padding: 10px 4px; border: 0; background: none; color: inherit; font: inherit; font-family: var(--display); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; text-align: left; cursor: pointer; }
+.drawers > li > button small { display: block; font-family: var(--font-text), sans-serif; font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--green); }
+.drawers > li > button svg { flex-shrink: 0; color: var(--green); transition: transform 0.35s var(--ease-out); }
+.drawers > li > button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.drawer { padding: 4px 0 26px; transform-origin: 50% 0; animation: pull 0.45s var(--ease-out); }
+@keyframes pull { from { opacity: 0; transform: rotateX(-50deg); } }
+
+.place { position: relative; }
+.place ul { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 6px); padding: 8px; border-radius: 14px; background: #fff; box-shadow: 0 26px 50px -14px rgba(21, 32, 26, 0.42); }
+.place li { padding: 13px 14px; border-radius: 10px; cursor: pointer; }
+.place li:is(:hover, [aria-selected='true']) { background: var(--mist); }
+
+.photo { position: relative; border-radius: 20px; overflow: hidden; }
+.photo img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.photo > div { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.quick button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--mist); color: var(--deep); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+.quick button[aria-pressed='true'] { background: var(--green); color: #fff; }
+.pays { padding: 20px 24px !important; border-radius: 16px; background: var(--gold); font-size: 20px; }
+.pays strong { font-family: var(--display); font-size: 34px; font-weight: 600; letter-spacing: -0.04em; }
+.way { display: grid; gap: 18px; padding: 26px; border-radius: 22px; background: var(--paper); transform-origin: 50% 0; animation: stand 0.5s var(--ease-out); }
+.way h2 { font-size: 26px !important; }
+@keyframes stand { from { opacity: 0; transform: perspective(1000px) rotateX(-40deg); } }
+
+.check { display: grid; border-top: 1px solid var(--line); }
+.check > div { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 18px; align-items: baseline; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.check dt { color: var(--soft); }
+.check dd { min-width: 0; font-weight: 500; overflow-wrap: anywhere; white-space: pre-line; }
+.check button { padding: 6px 0; border: 0; background: none; color: var(--green); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+.resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px; margin-bottom: 40px; padding: 22px 26px; border-radius: 20px; background: var(--mist); }
+.resume p { flex: 1 1 260px; }
+
+.draft { display: grid; gap: 18px; padding-top: 22px; border-top: 1px solid #d9e1db; }
+.draft :is(fieldset, p) { margin: 0; padding: 0; border: 0; min-width: 0; }
+.draft legend, .draft strong { display: block; margin-bottom: 8px; font-weight: 600; }
+.draft label { display: flex; gap: 12px; padding: 10px 0; cursor: pointer; }
+.draft input { flex-shrink: 0; width: 22px; height: 22px; margin: 2px 0 0; accent-color: #0b5e3f; }
+.draft div p { max-height: 260px; padding: 16px; border-radius: 12px; background: #f4f7f3; overflow: auto; white-space: pre-line; }
+
+/* ── Editing ── */
+.editHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 16px 0 30px; }
+.editHead > div { flex: 1 1 420px; min-width: 0; }
+.editHead h1 { font-size: clamp(34px, 4.6vw, 60px); }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: clamp(40px, 7vw, 100px); align-items: start; }
+.editor h2 { margin-bottom: 8px; font-size: 26px; }
+.narrow { max-width: 680px; }
+.change { display: grid; gap: 2px; padding: 14px 0; font-size: 16px; }
+.change span { color: var(--soft); }
+.moments { display: grid; gap: 28px; margin-top: 34px !important; perspective: 1200px; }
+.moments > li { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 28px; padding: 22px; border-radius: 24px; background: var(--paper); transform-origin: 50% 0; animation: stand 0.5s var(--ease-out); }
+.shot { position: relative; display: grid; place-items: end start; min-height: 220px; padding: 14px; border-radius: 16px; background: var(--mist); overflow: hidden; cursor: pointer; }
+.shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.shot span { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 10px; background: #fff; color: var(--deep); font-size: 16px; font-weight: 600; }
+.shot svg { width: 20px; height: 20px; }
+.shot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.shot:focus-within { outline: 3px solid var(--green); outline-offset: 3px; }
+.preview { margin-top: 64px; }
+.preview h3 { margin-bottom: 20px; font-size: clamp(28px, 3.3vw, 44px); }
+
+@media (max-width: 900px) {
+  .editor, .moments > li { grid-template-columns: minmax(0, 1fr); }
+  .moments > li { padding: 16px; gap: 20px; }
+  .column { height: 262px; }
+  .column > div { zoom: 0.56; }
+  .kinds { gap: 12px; }
+  .kind { min-height: 230px; padding: 18px; border-radius: 20px; gap: 22px; font-size: 16px; line-height: 1.4; }
+  .kind svg { width: 40px; height: 40px; }
+  .kind strong { font-size: 22px; }
+  .kind input { top: 18px; right: 18px; }
+  .way { padding: 20px 18px; }
+  .plans { grid-template-columns: minmax(0, 1fr); }
+  .plans .kind { padding: 22px 20px; transform-origin: 50% 50% !important; }
+  .plans .kind:has(input:checked) { transform: translateZ(26px) !important; }
+  .plans .kind b { font-size: 60px; }
+  .plans .kind strong { font-size: 26px; }
+  .check > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .check dd { grid-column: 1; }
+  .check button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .column > div { transition: none; animation: none !important; }
+  .drawer, .way, .moments > li, .column em { animation: none; }
+}

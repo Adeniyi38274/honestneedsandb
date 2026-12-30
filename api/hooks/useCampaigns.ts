@@ -28,7 +28,8 @@ const campaignKeys = {
   analytics: () => [...campaignKeys.all, 'analytics'],
   analyticsDetail: (id: string) => [...campaignKeys.analytics(), id],
   trending: () => [...campaignKeys.all, 'trending'],
-  related: (needType: string) => [...campaignKeys.all, 'related', needType],
+  waysToPay: (id: string) => ['ways-to-pay', id],
+  related: (excludeId: string, needType: string) => [...campaignKeys.all, 'related', excludeId, needType],
   needTypes: () => [...campaignKeys.all, 'needTypes'],
 }
 
@@ -54,7 +55,6 @@ export function useCampaigns(
 // ============================================
 export function useCampaign(id: string | undefined) {
   if (typeof process !== 'undefined' && process.env.NODE_ENV === 'production' && !id) {
-    console.log('🔍 [useCampaign] ⚠️ Hook called with undefined ID during production build');
   }
   return useQuery({
     queryKey: campaignKeys.detail(id || ''),
@@ -65,7 +65,17 @@ export function useCampaign(id: string | undefined) {
     enabled: !!id,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 15 * 60 * 1000, // 15 minutes garbage collection
-    retry: 1,
+  })
+}
+
+/** The full payment details, asked for only by someone who is about to give. */
+export function useWaysToPay(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: campaignKeys.waysToPay(id),
+    queryFn: () => campaignService.getWaysToPay(id),
+    enabled: enabled && !!id,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 5 * 60 * 1000,
   })
 }
 
@@ -76,19 +86,10 @@ export function useCampaignAnalytics(id: string | undefined) {
   return useQuery({
     queryKey: campaignKeys.analyticsDetail(id || ''),
     queryFn: async () => {
-      console.log('🔄 [Hook] useCampaignAnalytics: Starting query', { campaignId: id })
       try {
         const result = await campaignService.getCampaignAnalytics(id!)
-        console.log('✅ [Hook] useCampaignAnalytics: Query succeeded', {
-          campaignId: id,
-          dataKeys: Object.keys(result || {}),
-        })
         return result
       } catch (error: any) {
-        console.error('❌ [Hook] useCampaignAnalytics: Query failed', {
-          campaignId: id,
-          error: error.message,
-        })
         throw error
       }
     },
@@ -96,7 +97,6 @@ export function useCampaignAnalytics(id: string | undefined) {
     staleTime: 3 * 60 * 1000, // 3 minutes
     gcTime: 15 * 60 * 1000, // 15 minutes garbage collection
     refetchInterval: 5 * 60 * 1000, // Refetch every 5 minutes
-    retry: 1,
   })
 }
 
@@ -121,7 +121,7 @@ export function useRelatedCampaigns(
   limit: number = 3
 ) {
   return useQuery({
-    queryKey: campaignKeys.related(needType),
+    queryKey: campaignKeys.related(excludeId, needType),
     queryFn: () => campaignService.getRelatedCampaigns(excludeId, needType, limit),
     enabled: !!excludeId && !!needType, // Only run when both excludeId and needType are provided
     staleTime: 10 * 60 * 1000, // 10 minutes
@@ -231,8 +231,8 @@ export function useUpdateCampaign() {
       imageFile?: File
     }) => campaignService.updateCampaign(id, data, imageFile),
     onSuccess: (result, variables) => {
-      // Update campaign detail cache
-      queryClient.setQueryData(campaignKeys.detail(variables.id), result)
+      // The reply leaves out the organizer, so ask for the whole campaign again
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(variables.id) })
       // Invalidate lists to refresh status changes
       queryClient.invalidateQueries({
         queryKey: campaignKeys.lists(),
@@ -251,7 +251,7 @@ export function usePublishCampaign() {
     mutationFn: (id: string) => campaignService.publishCampaign(id),
     onSuccess: (result, id) => {
       // Update campaign detail cache
-      queryClient.setQueryData(campaignKeys.detail(id), result)
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(id) })
       // Invalidate lists to refresh status
       queryClient.invalidateQueries({
         queryKey: campaignKeys.lists(),
@@ -270,7 +270,7 @@ export function usePauseCampaign() {
     mutationFn: (id: string) => campaignService.pauseCampaign(id),
     onSuccess: (result, id) => {
       // Update campaign detail cache
-      queryClient.setQueryData(campaignKeys.detail(id), result)
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(id) })
       // Invalidate lists to refresh status
       queryClient.invalidateQueries({
         queryKey: campaignKeys.lists(),
@@ -289,7 +289,7 @@ export function useUnpauseCampaign() {
     mutationFn: (id: string) => campaignService.unpauseCampaign(id),
     onSuccess: (result, id) => {
       // Update campaign detail cache
-      queryClient.setQueryData(campaignKeys.detail(id), result)
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(id) })
       // Invalidate lists to refresh status
       queryClient.invalidateQueries({
         queryKey: campaignKeys.lists(),
@@ -308,7 +308,7 @@ export function useCompleteCampaign() {
     mutationFn: (id: string) => campaignService.completeCampaign(id),
     onSuccess: (result, id) => {
       // Update campaign detail cache
-      queryClient.setQueryData(campaignKeys.detail(id), result)
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(id) })
       // Invalidate lists to refresh status
       queryClient.invalidateQueries({
         queryKey: campaignKeys.lists(),
@@ -339,25 +339,13 @@ export function useDeleteCampaign() {
 }
 
 // ============================================
-// USE REQUEST BUDGET RELOAD
+// ADD TO A SHARE BUDGET
 // ============================================
 export function useRequestBudgetReload() {
   const queryClient = useQueryClient()
-
   return useMutation({
-    mutationFn: ({
-      campaignId,
-      amount,
-    }: {
-      campaignId: string
-      amount: number
-    }) => campaignService.requestBudgetReload(campaignId, amount),
-    onSuccess: (_, variables) => {
-      // Invalidate share budget cache
-      queryClient.invalidateQueries({
-        queryKey: ['share-budget', variables.campaignId],
-      })
-    },
+    mutationFn: ({ campaignId, amount }: { campaignId: string; amount: number }) => campaignService.addToShareBudget(campaignId, amount),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['campaigns'] }),
   })
 }
 
@@ -377,7 +365,7 @@ export function useIncreaseGoal() {
     }) => campaignService.increaseGoal(campaignId, newGoalAmount),
     onSuccess: (result, variables) => {
       // Update campaign detail cache
-      queryClient.setQueryData(campaignKeys.detail(variables.campaignId), result)
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(variables.campaignId) })
       // Invalidate lists to refresh
       queryClient.invalidateQueries({
         queryKey: campaignKeys.lists(),

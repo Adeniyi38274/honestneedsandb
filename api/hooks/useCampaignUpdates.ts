@@ -43,7 +43,6 @@ export const useCampaignUpdate = (campaignId: string, updateId: string) => {
     enabled: !!campaignId && !!updateId, // Only run when both IDs are provided
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
-    retry: 1,
   })
 }
 

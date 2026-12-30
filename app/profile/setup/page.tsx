@@ -1,25 +1,17 @@
-'use client'
-
-import styled from 'styled-components'
+import { Suspense } from 'react'
+import type { Metadata } from 'next'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
+import { PageLoader } from '@/components/StatePage'
 import { ProfileSetupWizard } from '@/features/profile'
-import { ProfileGlobalStyle } from '@/features/profile/theme'
 
-/**
- * /profile/setup — onboarding + edit wizard for the basic profile fields.
- */
-const Canvas = styled.div`
-  min-height: 100vh;
-  background: #f7f5f1;
-`
+export const metadata: Metadata = { title: 'Edit your profile', robots: { index: false } }
 
 export default function ProfileSetupPage() {
   return (
     <ProtectedRoute>
-      <ProfileGlobalStyle />
-      <Canvas className="hn-dash">
+      <Suspense fallback={<PageLoader label="Loading your profile" />}>
         <ProfileSetupWizard />
-      </Canvas>
+      </Suspense>
     </ProtectedRoute>
   )
 }

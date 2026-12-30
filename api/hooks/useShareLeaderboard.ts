@@ -26,6 +26,5 @@ export const useShareLeaderboard = (params: UseShareLeaderboardParams = {}) => {
     staleTime: 60 * 1000, // 1 minute — near-real-time per RG-01 NFR
     refetchInterval: 60 * 1000,
     gcTime: 10 * 60 * 1000,
-    retry: 1,
   })
 }

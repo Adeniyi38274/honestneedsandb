@@ -2,44 +2,31 @@
 
 import React, { useState } from 'react';
 import styled from 'styled-components';
+import { brand } from '@/styles/tokens';
 
 const TabsWrapper = styled.div`
   width: 100%;
 `;
 
+// Wraps instead of scrolling sideways, so every tab is visible on phones.
 const TabsListStyled = styled.div`
   display: flex;
-  border-bottom: 2px solid #e2e8f0;
-  gap: 1rem;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
+  flex-wrap: wrap;
+  gap: 8px;
 `;
 
-interface TabTriggerProps {
-  $active: boolean;
-}
-
-const TabTriggerStyled = styled.button<TabTriggerProps>`
-  padding: 0.75rem 1rem;
-  background: none;
+const TabTriggerStyled = styled.button<{ $active: boolean }>`
+  min-height: 44px;
+  padding: 0 18px;
   border: none;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
+  border-radius: 10px;
+  background: ${(p) => (p.$active ? brand.ink : brand.white)};
+  color: ${(p) => (p.$active ? brand.white : brand.ink)};
   font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
-  color: ${(props) => (props.$active ? '#667eea' : '#718096')};
-  border-bottom-color: ${(props) => (props.$active ? '#667eea' : 'transparent')};
-  transition: all 0.2s;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
 
-  &:hover {
-    color: #667eea;
-  }
+  &:hover { background: ${(p) => (p.$active ? brand.ink : brand.mist)}; }
 `;
 
 const TabContent = styled.div`
@@ -77,7 +64,7 @@ export function Tabs({ defaultValue = '', children }: TabsProps) {
 }
 
 export function TabsList({ children }: { children: React.ReactNode }) {
-  return <TabsListStyled>{children}</TabsListStyled>;
+  return <TabsListStyled role="tablist">{children}</TabsListStyled>;
 }
 
 export function TabsTrigger({ value, children }: TabsTriggerProps) {
@@ -90,7 +77,7 @@ export function TabsTrigger({ value, children }: TabsTriggerProps) {
   const { activeTab, setActiveTab } = context;
 
   return (
-    <TabTriggerStyled $active={activeTab === value} onClick={() => setActiveTab(value)}>
+    <TabTriggerStyled type="button" role="tab" aria-selected={activeTab === value} $active={activeTab === value} onClick={() => setActiveTab(value)}>
       {children}
     </TabTriggerStyled>
   );
@@ -109,5 +96,5 @@ export function TabsContent({ value, children }: TabsContentProps) {
     return null;
   }
 
-  return <TabContent>{children}</TabContent>;
+  return <TabContent role="tabpanel">{children}</TabContent>;
 }

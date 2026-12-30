@@ -60,16 +60,15 @@ class BrowserNotificationsService {
    */
   async requestPermission(): Promise<NotificationPermission> {
     if (!this.isSupported()) {
-      console.warn('🚫 Browser notifications not supported');
+      console.warn('Browser notifications not supported');
       return 'denied';
     }
 
     try {
       const permission = await (window.Notification as any).requestPermission?.();
-      console.log('✅ Notification permission:', permission);
       return (permission || window.Notification.permission) as NotificationPermission;
     } catch (error) {
-      console.error('❌ Error requesting notification permission:', error);
+      console.error('Error requesting notification permission:', error);
       return 'denied';
     }
   }
@@ -84,12 +83,12 @@ class BrowserNotificationsService {
   ): Promise<Notification | null> {
     // Check support and permission
     if (!this.isSupported()) {
-      console.warn('🚫 Browser notifications not supported');
+      console.warn('Browser notifications not supported');
       return null;
     }
 
     if (window.Notification.permission !== 'granted') {
-      console.warn('⚠️ Notification permission not granted');
+      console.warn('Notification permission not granted');
       return null;
     }
 
@@ -102,7 +101,6 @@ class BrowserNotificationsService {
         requireInteraction: options.requireInteraction || false,
         silent: options.silent || false,
         body: options.body,
-        actions: options.actions,
         data: options.data || {},
       };
 
@@ -121,10 +119,9 @@ class BrowserNotificationsService {
         }
       });
 
-      console.log('🔔 Notification sent:', title);
       return notification;
     } catch (error) {
-      console.error('❌ Error sending notification:', error);
+      console.error('Error sending notification:', error);
       return null;
     }
   }
@@ -200,19 +197,19 @@ class BrowserNotificationsService {
   ): Promise<Notification | null> {
     const statusMessages: Record<string, { title: string; body: string }> = {
       activated: {
-        title: '🚀 Campaign Activated',
+        title: 'Campaign Activated',
         body: `Your campaign "${campaignName}" is now live!`,
       },
       paused: {
-        title: '⏸️ Campaign Paused',
+        title: '⏸Campaign Paused',
         body: `Your campaign "${campaignName}" has been paused.`,
       },
       completed: {
-        title: '✅ Campaign Completed',
+        title: 'Campaign Completed',
         body: `Your campaign "${campaignName}" has completed successfully!`,
       },
       failed: {
-        title: '❌ Campaign Failed',
+        title: 'Campaign Failed',
         body: `Your campaign "${campaignName}" encountered an error.`,
       },
     };
@@ -238,7 +235,7 @@ class BrowserNotificationsService {
     amount: number,
     campaignName: string
   ): Promise<Notification | null> {
-    return this.sendNotification('💰 New Donation Received', {
+    return this.sendNotification('New Donation Received', {
       body: `${donorName} donated $${(amount / 100).toFixed(2)} to "${campaignName}"`,
       icon: '/logo-icon.png',
       tag: `donation-${Date.now()}`,
@@ -253,7 +250,7 @@ class BrowserNotificationsService {
     campaignName: string,
     amount: number
   ): Promise<Notification | null> {
-    return this.sendNotification('🎯 Goal Reached!', {
+    return this.sendNotification('Goal Reached!', {
       body: `Your campaign "${campaignName}" has reached its goal of $${(
         amount / 100
       ).toFixed(2)}!`,
@@ -270,7 +267,7 @@ class BrowserNotificationsService {
     campaignName: string,
     milestone: string
   ): Promise<Notification | null> {
-    return this.sendNotification('🚀 Milestone Achieved', {
+    return this.sendNotification('Milestone Achieved', {
       body: `Your campaign "${campaignName}" has achieved ${milestone}!`,
       icon: '/logo-icon.png',
       tag: `milestone-${campaignName}-${milestone}`,
@@ -283,14 +280,13 @@ class BrowserNotificationsService {
    */
   async initialize(): Promise<'granted' | 'denied' | 'default'> {
     if (!this.isSupported()) {
-      console.warn('🚫 Browser notifications not supported');
+      console.warn('Browser notifications not supported');
       return 'denied';
     }
 
     const permission = this.getPermissionStatus();
 
     if (permission === 'default') {
-      console.log('ℹ️ Requesting notification permission');
       return this.requestPermission();
     }
 

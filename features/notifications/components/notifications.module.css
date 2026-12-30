@@ -1,0 +1,30 @@
+.list { display: grid; margin-top: 20px !important; border-top: 1px solid var(--line); perspective: 1200px; }
+.list > li { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; border-bottom: 1px solid var(--line); transform-origin: 50% 0; transition: transform 0.35s var(--ease-out), opacity 0.35s; }
+.list > li[data-gone] { opacity: 0; transform: rotateX(-80deg); pointer-events: none; }
+.open { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: start; gap: 16px; width: 100%; padding: 18px 8px 18px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.open > svg { width: 44px; height: 44px; padding: 11px; border-radius: 12px; background: var(--mist); color: var(--green); }
+.list > li[data-new] .open > svg { background: var(--gold); color: var(--ink); }
+.open strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.list > li:not([data-new]) strong { font-weight: 500; }
+.open small { display: block; font-size: 16px; color: var(--soft); overflow-wrap: anywhere; }
+.open:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.away { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 12px; background: none; color: var(--soft); cursor: pointer; }
+.away:hover { background: var(--mist); color: var(--ink); }
+.open:focus-visible, .away:focus-visible, .panel button:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; border-radius: 12px; }
+
+/* The panel under the bell. It hangs open like a page on phones. */
+.panel { --green: #0b5e3f; --gold: #ffc233; --mist: #e3efe7; --soft: #4d5a52; --line: #d9e1db; --ink: #15201a; --display: var(--font-display), 'Segoe UI', sans-serif; --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  position: fixed; z-index: 4000; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; background: #fff; color: var(--ink); box-shadow: 0 30px 60px -18px rgba(21, 32, 26, 0.45); }
+.panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; }
+.panel h3 { margin: 0; font-family: var(--display); font-size: 24px; font-weight: 600; letter-spacing: -0.04em; }
+.panel header button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--green); font: inherit; font-weight: 600; cursor: pointer; }
+.panel header button:disabled { color: var(--soft); cursor: default; }
+.scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px; }
+.scroll ul { margin: 0 !important; padding: 0; list-style: none; }
+.scroll .list > li { grid-template-columns: minmax(0, 1fr); }
+.scroll .open small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.scroll > p { margin: 0; padding: 34px 0 44px; color: var(--soft); text-align: center; }
+.panel footer { padding: 14px 20px calc(16px + env(safe-area-inset-bottom)); }
+.panel footer > * { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .list > li { transition: none; } }
+.retry { min-height: 48px; border: 0; background: none; color: var(--green); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

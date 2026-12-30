@@ -1,370 +1,86 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import prayerService, { Prayer, PrayerListResponse, PrayerMetrics, PrayerModerationResponse } from '@/api/services/prayerService'
-import { useToast } from '@/hooks/useToast'
+import { toast } from 'react-toastify'
+import { campaignService } from '@/api/services/campaignService'
+import prayerService, { type NewPrayer } from '@/api/services/prayerService'
+import { getApiErrorMessage } from '@/lib/api'
+import type { CampaignPrayerConfig } from '@/utils/prayerValidationSchemas'
 
-/**
- * Prayer Support React Query Hooks
- * Manages state and caching for prayer-related operations
- */
-
-// ============================================
-// QUERY KEY FACTORY
-// ============================================
-const prayerKeys = {
+const keys = {
   all: ['prayers'] as const,
-  metrics: () => [...prayerKeys.all, 'metrics'] as const,
-  campaignMetrics: (campaignId: string) =>
-    [...prayerKeys.metrics(), campaignId] as const,
-  campaigns: () => [...prayerKeys.all, 'campaigns'] as const,
-  campaignPrayers: (campaignId: string) =>
-    [...prayerKeys.campaigns(), campaignId] as const,
-  campaignPrayersPage: (campaignId: string, page: number, limit: number) =>
-    [...prayerKeys.campaignPrayers(campaignId), { page, limit }] as const,
-  moderation: () => [...prayerKeys.all, 'moderation'] as const,
-  creatorModeration: (campaignId: string) =>
-    [...prayerKeys.moderation(), 'creator', campaignId] as const,
-  adminModeration: () => [...prayerKeys.moderation(), 'admin'] as const,
-  analytics: () => [...prayerKeys.all, 'analytics'] as const,
-  campaignAnalytics: (campaignId: string) =>
-    [...prayerKeys.analytics(), campaignId] as const,
+  metrics: (campaignId: string) => ['prayers', 'metrics', campaignId] as const,
 }
 
-// ============================================
-// GET PRAYER METRICS
-// ============================================
-export const usePrayerMetrics = (campaignId: string, enabled: boolean = true) => {
-  return useQuery({
-    queryKey: prayerKeys.campaignMetrics(campaignId),
+export const usePrayerMetrics = (campaignId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.metrics(campaignId),
     queryFn: () => prayerService.getPrayerMetrics(campaignId),
-    staleTime: 1000 * 60 * 3, // 3 minutes
-    gcTime: 1000 * 60 * 15, // 15 minutes
+    staleTime: 60_000,
     enabled: !!campaignId && enabled,
   })
-}
 
-// ============================================
-// GET CAMPAIGN PRAYERS
-// ============================================
-export const useCampaignPrayers = (
-  campaignId: string,
-  page: number = 1,
-  limit: number = 20,
-  enabled: boolean = true
-) => {
-  return useQuery({
-    queryKey: prayerKeys.campaignPrayersPage(campaignId, page, limit),
+export const useCampaignPrayers = (campaignId: string, page = 1, limit = 20) =>
+  useQuery({
+    queryKey: ['prayers', 'campaigns', campaignId, page, limit],
     queryFn: () => prayerService.getCampaignPrayers(campaignId, page, limit),
-    staleTime: 1000 * 60 * 2, // 2 minutes
-    gcTime: 1000 * 60 * 10, // 10 minutes
-    enabled: !!campaignId && enabled,
+    staleTime: 60_000,
+    placeholderData: (old) => old,
+    enabled: !!campaignId,
   })
-}
 
-// ============================================
-// SUBMIT PRAYER
-// ============================================
+export const useMyPrayers = (page = 1, limit = 20) =>
+  useQuery({
+    queryKey: ['prayers', 'mine', page, limit],
+    queryFn: () => prayerService.getMine(page, limit),
+    placeholderData: (old) => old,
+  })
+
 export const useSubmitPrayer = () => {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({
-      campaignId,
-      data,
-    }: {
-      campaignId: string
-      data: {
-        type: 'tap' | 'text' | 'voice' | 'video'
-        text_content?: string
-        audio_file?: File
-        video_file?: File
-        is_anonymous: boolean
-        supporter_name?: string
-      }
-    }) => {
-      return prayerService.submitPrayer(campaignId, data)
+    mutationFn: ({ campaignId, data }: { campaignId: string; data: NewPrayer }) => prayerService.submitPrayer(campaignId, data),
+    onSuccess: (sent) => {
+      void client.invalidateQueries({ queryKey: keys.all })
+      toast.success(sent.status === 'approved' ? 'Your prayer has been sent' : 'Your prayer has been sent. It will show once the organizer has read it.')
     },
-    onSuccess: (data, variables) => {
-      const { campaignId } = variables
-
-      // Invalidate related queries
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.campaignMetrics(campaignId),
-      })
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.campaignPrayers(campaignId),
-      })
-
-      showToast({
-        type: 'success',
-        message: '🙏 Prayer submitted successfully! Thank you for your prayer support.',
-        duration: 4000,
-      })
-    },
-    onError: (error: any) => {
-      const errorMessage =
-        error?.response?.data?.error || 'Failed to submit prayer. Please try again.'
-
-      showToast({
-        type: 'error',
-        message: errorMessage,
-        duration: 4000,
-      })
-    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Your prayer didn’t send. Try again.')),
   })
 }
 
-// ============================================
-// REPORT PRAYER
-// ============================================
 export const useReportPrayer = () => {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: ({
-      prayerId,
-      reason,
-    }: {
-      prayerId: string
-      reason: string
-    }) => {
-      return prayerService.reportPrayer(prayerId, reason)
-    },
+    mutationFn: ({ prayerId, reason }: { prayerId: string; reason: string }) => prayerService.reportPrayer(prayerId, reason),
     onSuccess: () => {
-      // Invalidate moderation queries
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.moderation(),
-      })
-
-      showToast({
-        type: 'success',
-        message: 'Thank you for reporting. Our team will review this prayer.',
-        duration: 3000,
-      })
+      void client.invalidateQueries({ queryKey: keys.all })
+      toast.success('Thank you. The organizer will look at it.')
     },
-    onError: (error: any) => {
-      const errorMessage =
-        error?.response?.data?.error || 'Failed to report prayer. Please try again.'
-
-      showToast({
-        type: 'error',
-        message: errorMessage,
-        duration: 3000,
-      })
-    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Your report didn’t send. Try again.')),
   })
 }
 
-// ============================================
-// DELETE PRAYER
-// ============================================
 export const useDeletePrayer = () => {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: (prayerId: string) => {
-      return prayerService.deletePrayer(prayerId)
+    mutationFn: (prayerId: string) => prayerService.deletePrayer(prayerId),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.all })
+      toast.success('The prayer has been removed')
     },
-    onSuccess: (data, prayerId) => {
-      // Invalidate prayer queries
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.campaigns(),
-      })
-
-      showToast({
-        type: 'success',
-        message: 'Prayer deleted successfully.',
-        duration: 3000,
-      })
-    },
-    onError: (error: any) => {
-      const errorMessage =
-        error?.response?.data?.error || 'Failed to delete prayer. Please try again.'
-
-      showToast({
-        type: 'error',
-        message: errorMessage,
-        duration: 3000,
-      })
-    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'That didn’t go through. Try again.')),
   })
 }
 
-// ============================================
-// APPROVE PRAYER
-// ============================================
-export const useApprovePrayer = () => {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
-  return useMutation({
-    mutationFn: (prayerId: string) => {
-      return prayerService.approvePrayer(prayerId)
-    },
-    onSuccess: (data) => {
-      // Invalidate moderation and campaign queries
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.moderation(),
-      })
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.campaigns(),
-      })
-
-      showToast({
-        type: 'success',
-        message: '✅ Prayer approved.',
-        duration: 2000,
-      })
-    },
-    onError: (error: any) => {
-      const errorMessage =
-        error?.response?.data?.error || 'Failed to approve prayer. Please try again.'
-
-      showToast({
-        type: 'error',
-        message: errorMessage,
-        duration: 3000,
-      })
-    },
-  })
-}
-
-// ============================================
-// REJECT PRAYER
-// ============================================
-export const useRejectPrayer = () => {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
-  return useMutation({
-    mutationFn: ({
-      prayerId,
-      reason,
-    }: {
-      prayerId: string
-      reason?: string
-    }) => {
-      return prayerService.rejectPrayer(prayerId, reason)
-    },
-    onSuccess: (data) => {
-      // Invalidate moderation and campaign queries
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.moderation(),
-      })
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.campaigns(),
-      })
-
-      showToast({
-        type: 'success',
-        message: '❌ Prayer rejected.',
-        duration: 2000,
-      })
-    },
-    onError: (error: any) => {
-      const errorMessage =
-        error?.response?.data?.error || 'Failed to reject prayer. Please try again.'
-
-      showToast({
-        type: 'error',
-        message: errorMessage,
-        duration: 3000,
-      })
-    },
-  })
-}
-
-// ============================================
-// GET CREATOR MODERATION QUEUE
-// ============================================
-export const useCreatorModerationQueue = (
-  campaignId: string,
-  enabled: boolean = true
-) => {
-  return useQuery({
-    queryKey: prayerKeys.creatorModeration(campaignId),
-    queryFn: () => prayerService.getCreatorModerationQueue(campaignId),
-    staleTime: 1000 * 60 * 2, // 2 minutes
-    gcTime: 1000 * 60 * 10, // 10 minutes
-    enabled: !!campaignId && enabled,
-  })
-}
-
-// ============================================
-// GET ADMIN MODERATION DASHBOARD
-// ============================================
-export const useAdminModerationDashboard = (enabled: boolean = true) => {
-  return useQuery({
-    queryKey: prayerKeys.adminModeration(),
-    queryFn: () => prayerService.getAdminModerationDashboard(),
-    staleTime: 1000 * 60 * 5, // 5 minutes
-    gcTime: 1000 * 60 * 20, // 20 minutes
-    enabled,
-  })
-}
-
-// ============================================
-// GET CAMPAIGN PRAYER ANALYTICS
-// ============================================
-export const useCampaignPrayerAnalytics = (
-  campaignId: string,
-  enabled: boolean = true
-) => {
-  return useQuery({
-    queryKey: prayerKeys.campaignAnalytics(campaignId),
-    queryFn: () => prayerService.getCampaignPrayerAnalytics(campaignId),
-    staleTime: 1000 * 60 * 5, // 5 minutes
-    gcTime: 1000 * 60 * 20, // 20 minutes
-    enabled: !!campaignId && enabled,
-  })
-}
-
-// ============================================
-// UPDATE PRAYER SETTINGS
-// ============================================
 export const useUpdatePrayerSettings = () => {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({
-      campaignId,
-      settings,
-    }: {
-      campaignId: string
-      settings: any
-    }) => {
-      // This would call backend endpoint when available
-      // For now, we'll simulate the update
-      console.log('🙏 Updating prayer settings:', { campaignId, settings })
-      return { success: true, data: settings }
+    mutationFn: async ({ campaignId, settings }: { campaignId: string; settings: CampaignPrayerConfig }) => {
+      const saved = (await campaignService.updateCampaign(campaignId, { prayer_config: settings })) as { prayer_config?: { enabled?: boolean } } | undefined
+      // The API ignores fields it doesn't know, so check the change is really there before saying so.
+      if (!!saved?.prayer_config?.enabled !== settings.enabled) throw new Error('Your prayer settings didn’t save. Please contact us and we’ll change them for you.')
     },
-    onSuccess: (data, variables) => {
-      const { campaignId } = variables
-
-      // Invalidate related queries
-      queryClient.invalidateQueries({
-        queryKey: prayerKeys.campaignMetrics(campaignId),
-      })
-
-      showToast({
-        type: 'success',
-        message: '✅ Prayer support settings updated successfully.',
-        duration: 3000,
-      })
-    },
-    onError: (error: any) => {
-      const errorMessage =
-        error?.response?.data?.error ||
-        'Failed to update prayer settings. Please try again.'
-
-      showToast({
-        type: 'error',
-        message: errorMessage,
-        duration: 4000,
-      })
+    onSuccess: (_, { campaignId }) => {
+      void client.invalidateQueries({ queryKey: ['campaigns'] })
+      void client.invalidateQueries({ queryKey: keys.metrics(campaignId) })
     },
   })
 }

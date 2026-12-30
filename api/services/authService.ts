@@ -1,311 +1,170 @@
-import { apiClient } from '@/lib/api'
+import axios, { type AxiosRequestConfig } from 'axios'
+import { apiClient, getApiErrorCode, getApiErrorMessage, isNotSetUp, refreshAccessToken } from '@/lib/api'
 import type { User } from '@/store/authStore'
-
-/**
- * Authentication API Service
- * Handles all auth-related API calls
- */
 
 export interface AuthResponse {
   success: boolean
-  data?: {
-    user: User
-    token: string
-  }
+  data?: { user: User; token: string }
   error?: string
-  message?: string
 }
 
 export interface ResetTokenData {
   valid: boolean
   email?: string
   error?: string
+  /** The check never got an answer, so the link may still be good. */
+  unreachable?: boolean
 }
 
-class AuthService {
-  /**
-   * Login with email and password
-   */
+interface Result {
+  success: boolean
+  error?: string
+}
+
+/**
+ * The forms explain their own errors, so no pop-ups for these. Never retried
+ * automatically either: a repeated sign-up or reset can fail the second time
+ * after quietly working the first.
+ */
+const QUIET = { silentStatuses: [400, 401, 403, 404, 409, 410, 422, 429], skipRetry: true } as AxiosRequestConfig
+
+const statusOf = (err: unknown) => (axios.isAxiosError(err) ? err.response?.status : undefined)
+const isUnreachable = (err: unknown) => {
+  const status = statusOf(err)
+  return !status || status >= 500
+}
+
+const SAYS_WHY = ['ACCOUNT_BLOCKED', 'ACCOUNT_CLOSED', 'CANNOT_DELETE_ADMIN', 'INVALID_CURRENT_PASSWORD', 'INVALID_PASSWORD', 'PASSWORD_SAME_AS_CURRENT', 'WEAK_PASSWORD']
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+
+/** What went wrong, in words that say what to do next. */
+function explain(err: unknown, byStatus: Record<number, string>, fallback: string): string {
+  const status = statusOf(err)
+  if (!status) return 'We can’t reach Honest Need right now. Check your connection and try again.'
+  if (status === 429) return sentence(getApiErrorMessage(err, 'Too many tries. Wait a few minutes, then try again.'))
+  // The server knows exactly what's wrong in these cases, and what to do about it.
+  if (isNotSetUp(err) || SAYS_WHY.includes(getApiErrorCode(err) ?? '')) return sentence(getApiErrorMessage(err, fallback))
+  if (status >= 500) return 'Something went wrong on our side. Try again in a minute.'
+  return byStatus[status] ?? getApiErrorMessage(err, fallback)
+}
+
+/** Replies come either bare or wrapped as `{ success, data }`. */
+type Reply = { user?: User; token?: string; refreshToken?: string; email?: string; exists?: boolean }
+const unwrap = (body: Reply & { data?: Reply }): Reply => ({ ...body, ...body?.data })
+
+/** Reads a sign-in reply and keeps the refresh token, which renews the session quietly. */
+function session(body: Reply): AuthResponse {
+  const { user, token, refreshToken } = unwrap(body)
+  if (!user || !token) return { success: false, error: 'We couldn’t finish logging you in. Try again.' }
+  if (refreshToken) localStorage.setItem('refresh_token', refreshToken)
+  return { success: true, data: { user, token } }
+}
+
+export const authService = {
   async login(email: string, password: string): Promise<AuthResponse> {
     try {
-      const response = await apiClient.post<
-        | {
-            success: boolean
-            message: string
-            data: {
-              user: User
-              token: string
-            }
-          }
-        | {
-            user: User
-            token: string
-          }
-      >('/auth/login', {
-        email: email.toLowerCase(),
-        password,
-      })
-
-      // API can return either:
-      // 1. { success, message, data: { user, token } } (wrapped)
-      // 2. { user, token } (already unwrapped by interceptor)
-      
-      const responsePayload = response.data as any
-      let responseData: { user: User; token: string } | undefined
-
-      // Check if the response has the wrapped structure
-      if (responsePayload.data?.user && responsePayload.data?.token) {
-        responseData = responsePayload.data
-      }
-      // Check if the response is already unwrapped
-      else if (responsePayload.user && responsePayload.token) {
-        responseData = responsePayload
-      }
-
-      if (!responseData?.user || !responseData?.token) {
-        console.error('[Auth Service] Invalid response structure:', response.data)
-        return {
-          success: false,
-          error: 'Invalid response from server',
-        }
-      }
-
-      // Persist the refresh token so the API client can silently renew the
-      // access token when it expires (see lib/api.ts interceptor).
-      const refreshToken = responsePayload.data?.refreshToken || responsePayload.refreshToken
-      if (refreshToken && typeof window !== 'undefined') {
-        localStorage.setItem('refresh_token', refreshToken)
-      }
-
-      console.log('[Auth Service] Login successful:', { userId: responseData.user.id })
-      return {
-        success: true,
-        data: responseData,
-      }
-    } catch (error: any) {
-      console.error('[Auth Service] Login error:', error.response?.data || error.message)
-      return {
-        success: false,
-        error: error.response?.data?.message || error.message || 'Login failed',
-      }
+      const { data } = await apiClient.post('/auth/login', { email: email.toLowerCase(), password }, QUIET)
+      return session(data)
+    } catch (err) {
+      const wrong = 'That email and password don’t match. Check both, or reset your password.'
+      return { success: false, error: explain(err, { 401: wrong, 404: wrong }, wrong) }
     }
-  }
+  },
 
-  /**
-   * Register new user
-   */
-  async register(
-    email: string,
-    displayName: string,
-    password: string
-  ): Promise<AuthResponse> {
+  async register(email: string, displayName: string, password: string): Promise<AuthResponse> {
     try {
-      const response = await apiClient.post<
-        | {
-            success: boolean
-            message: string
-            data: {
-              user: User
-              token: string
-            }
-          }
-        | {
-            user: User
-            token: string
-          }
-      >('/auth/register', {
-        email: email.toLowerCase(),
-        displayName,
-        password,
-      })
-
-      // API can return either:
-      // 1. { success, message, data: { user, token } } (wrapped)
-      // 2. { user, token } (already unwrapped by interceptor)
-      
-      const responsePayload = response.data as any
-      let responseData: { user: User; token: string } | undefined
-
-      // Check if the response has the wrapped structure
-      if (responsePayload.data?.user && responsePayload.data?.token) {
-        responseData = responsePayload.data
-      }
-      // Check if the response is already unwrapped
-      else if (responsePayload.user && responsePayload.token) {
-        responseData = responsePayload
-      }
-
-      if (!responseData?.user || !responseData?.token) {
-        console.error('[Auth Service] Invalid response structure:', response.data)
-        return {
-          success: false,
-          error: 'Invalid response from server',
-        }
-      }
-
-      const refreshToken = responsePayload.data?.refreshToken || responsePayload.refreshToken
-      if (refreshToken && typeof window !== 'undefined') {
-        localStorage.setItem('refresh_token', refreshToken)
-      }
-
-      console.log('[Auth Service] Registration successful:', { userId: responseData.user.id })
-      return {
-        success: true,
-        data: responseData,
-      }
-    } catch (error: any) {
-      // Backend wraps errors as { success:false, error:{ code, message, details } }.
-      // Fall back to the legacy flat shape and axios' own message.
-      const message =
-        error.response?.data?.error?.message ||
-        error.response?.data?.message ||
-        error.message
-      console.error('[Auth Service] Registration error:', error.response?.data || error.message)
-      return {
-        success: false,
-        error:
-          message === 'Email already exists'
-            ? 'This email is already registered'
-            : message || 'Registration failed',
-      }
+      const { data } = await apiClient.post('/auth/register', { email: email.toLowerCase(), displayName, password }, QUIET)
+      return session(data)
+    } catch (err) {
+      const taken = 'There’s already an account with this email. Log in, or reset your password.'
+      return { success: false, error: explain(err, { 409: taken }, 'We couldn’t create your account. Try again.') }
     }
-  }
+  },
 
-  /**
-   * Request password reset email
-   */
-  async requestPasswordReset(email: string): Promise<{
-    success: boolean
-    message?: string
-    error?: string
-  }> {
+  async requestPasswordReset(email: string): Promise<Result> {
     try {
-      // The API requires resetUrl as well as email — it builds the link in the
-      // email from it, and rejects the request outright without it. Omitting it
-      // made every password reset fail validation, so a user who forgot their
-      // password had no way back into their account.
-      const response = await apiClient.post<{ message: string }>(
+      await apiClient.post(
         '/auth/request-password-reset',
-        {
-          email: email.toLowerCase(),
-          // The ORIGIN only. The API appends `/reset-password?token=…` itself
-          // (utils/emailService.js builds the link), so including the path here
-          // would produce /reset-password/reset-password and a dead link.
-          resetUrl:
-            typeof window !== 'undefined'
-              ? window.location.origin
-              : process.env.NEXT_PUBLIC_SITE_URL || 'https://honestneed.com',
-        }
+        // The API requires resetUrl and adds `/reset-password?token=…` itself,
+        // so send only the site's address.
+        { email: email.toLowerCase(), resetUrl: window.location.origin },
+        QUIET
       )
-
-      return {
-        success: true,
-        message: response.data.message || 'Reset link sent to your email',
-      }
-    } catch (error: any) {
-      const message = error.response?.data?.message || error.message
-      return {
-        success: false,
-        error:
-          message === 'Email not found'
-            ? 'Email address not found'
-            : message === 'Rate limited'
-              ? 'Too many requests. Please try again later.'
-              : message || 'Failed to request password reset',
-      }
+      return { success: true }
+    } catch (err) {
+      // Never say whether an email has an account: that tells strangers who is here.
+      if (statusOf(err) === 404) return { success: true }
+      return { success: false, error: explain(err, {}, 'We couldn’t send the link. Try again.') }
     }
-  }
+  },
 
-  /**
-   * Verify reset token
-   */
   async verifyResetToken(token: string): Promise<ResetTokenData> {
     try {
-      const response = await apiClient.get<{ email: string }>(
-        `/auth/verify-reset-token/${token}`
-      )
-
-      return {
-        valid: true,
-        email: response.data.email,
-      }
-    } catch (error: any) {
-      return {
-        valid: false,
-        error: error.response?.data?.message || 'Invalid or expired token',
-      }
+      const { data } = await apiClient.get(`/auth/verify-reset-token/${encodeURIComponent(token)}`, QUIET)
+      return { valid: true, email: unwrap(data).email }
+    } catch (err) {
+      return { valid: false, unreachable: isUnreachable(err), error: explain(err, {}, 'This link has expired.') }
     }
-  }
+  },
 
-  /**
-   * Reset password with token
-   */
-  async resetPassword(
-    token: string,
-    password: string
-  ): Promise<{
-    success: boolean
-    message?: string
-    error?: string
-  }> {
+  async resetPassword(token: string, password: string): Promise<Result> {
     try {
-      const response = await apiClient.post<{ message: string }>(
-        '/auth/reset-password',
-        {
-          token,
-          password,
-        }
-      )
-
-      return {
-        success: true,
-        message: response.data.message || 'Password reset successfully',
-      }
-    } catch (error: any) {
-      const message = error.response?.data?.message || error.message
-      return {
-        success: false,
-        error:
-          message === 'Invalid token'
-            ? 'Reset link has expired. Please request a new one.'
-            : message || 'Failed to reset password',
-      }
+      await apiClient.post('/auth/reset-password', { token, password }, QUIET)
+      return { success: true }
+    } catch (err) {
+      const spent = 'This link has expired. Ask for a new one from the log in page.'
+      return { success: false, error: explain(err, { 401: spent, 404: spent, 410: spent }, 'We couldn’t save your password. Try again.') }
     }
-  }
+  },
 
-  /**
-   * Check if email exists (for unique check on registration)
-   */
   async checkEmailExists(email: string): Promise<boolean> {
     try {
-      const response = await apiClient.post<{ exists: boolean }>(
-        '/auth/check-email',
-        {
-          email: email.toLowerCase(),
-        }
-      )
-
-      return response.data.exists
-    } catch (error) {
-      // On error, assume email doesn't exist to allow user to proceed
-      return false
+      const { data } = await apiClient.post('/auth/check-email', { email: email.toLowerCase() }, QUIET)
+      return !!unwrap(data).exists
+    } catch {
+      return false // Signing up still catches it.
     }
-  }
+  },
 
-  /**
-   * Logout (clear token on backend)
-   */
-  async logout(): Promise<{
-    success: boolean
-  }> {
+  async logout(): Promise<void> {
+    // Both keys are given back, so neither works again. Leaving never waits long.
+    const refreshToken = localStorage.getItem('refresh_token')
+    await apiClient.post('/auth/logout', { refreshToken }, { ...QUIET, timeout: 5000 }).catch(() => {})
+  },
+
+  /** The account as it is now, `'ended'` if this login no longer works, or null if we couldn't ask. */
+  async whoAmI(): Promise<Partial<User> | 'ended' | null> {
+    const ask = async () => {
+      const { data } = await apiClient.get('/auth/me', QUIET)
+      const u = data?.data?.user
+      return u ? { role: u.role, displayName: u.display_name, email: u.email, avatar: u.avatar_url ?? undefined, verified: u.verified } : null
+    }
     try {
-      await apiClient.post('/auth/logout')
-      return { success: true }
-    } catch (error) {
-      // Even if logout fails on backend, we still clear local auth
-      return { success: true }
+      return await ask()
+    } catch (err) {
+      if (statusOf(err) !== 401) return null
+      if (!(await refreshAccessToken())) return navigator.onLine ? 'ended' : null
+      return ask().catch(() => null)
     }
-  }
-}
+  },
 
-export const authService = new AuthService()
+  async changePassword(currentPassword: string, newPassword: string): Promise<Result & { token?: string }> {
+    try {
+      const { data } = await apiClient.post('/auth/change-password', { currentPassword, newPassword }, QUIET)
+      const { token, refreshToken } = unwrap(data)
+      if (refreshToken) localStorage.setItem('refresh_token', refreshToken)
+      return { success: true, token }
+    } catch (err) {
+      return { success: false, error: explain(err, {}, 'We couldn’t save your password. Try again.') }
+    }
+  },
+
+  async closeAccount(password: string): Promise<Result> {
+    try {
+      await apiClient.delete('/auth/account', { ...QUIET, data: { password } })
+      return { success: true }
+    } catch (err) {
+      return { success: false, error: explain(err, {}, 'We couldn’t close your account. Try again.') }
+    }
+  },
+}

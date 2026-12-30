@@ -1,6 +1,6 @@
 /**
- * supportService — frontend wrapper over /api/support/* and
- * /api/admin/support/*.
+ * supportService — frontend wrapper over the /support/* and
+ * /admin/support/* endpoints. apiClient already adds the /api prefix.
  */
 
 import { apiClient } from '@/lib/api'
@@ -42,25 +42,25 @@ export interface Message {
 
 export const supportService = {
   async listMine() {
-    const { data } = await apiClient.get<{ data: Ticket[] }>('/api/support/tickets')
+    const { data } = await apiClient.get<{ data: Ticket[] }>('/support/tickets')
     return data.data
   },
   async create(payload: { subject: string; body: string; category?: TicketCategory; priority?: TicketPriority }) {
     const { data } = await apiClient.post<{ data: { ticket: Ticket; pii_warn: boolean } }>(
-      '/api/support/tickets',
+      '/support/tickets',
       payload
     )
     return data.data
   },
   async get(id: string) {
     const { data } = await apiClient.get<{ data: { ticket: Ticket; messages: Message[] } }>(
-      `/api/support/tickets/${encodeURIComponent(id)}`
+      `/support/tickets/${encodeURIComponent(id)}`
     )
     return data.data
   },
   async reply(id: string, body: string) {
     const { data } = await apiClient.post<{ data: { message: Message; ticket: Ticket; pii_warn: boolean } }>(
-      `/api/support/tickets/${encodeURIComponent(id)}/messages`,
+      `/support/tickets/${encodeURIComponent(id)}/messages`,
       { body }
     )
     return data.data
@@ -76,45 +76,45 @@ export const adminSupportService = {
     if (opts.page) search.set('page', String(opts.page))
     const qs = search.toString()
     const { data } = await apiClient.get<{ items: Ticket[]; total: number; page: number; limit: number }>(
-      `/api/admin/support/tickets${qs ? `?${qs}` : ''}`
+      `/admin/support/tickets${qs ? `?${qs}` : ''}`
     )
     return data
   },
   async get(id: string) {
     const { data } = await apiClient.get<{ data: { ticket: Ticket; messages: Message[] } }>(
-      `/api/admin/support/tickets/${encodeURIComponent(id)}`
+      `/admin/support/tickets/${encodeURIComponent(id)}`
     )
     return data.data
   },
   async reply(id: string, body: string, opts: { internal?: boolean; ai_drafted?: boolean } = {}) {
     const { data } = await apiClient.post<{ data: { message: Message; ticket: Ticket } }>(
-      `/api/admin/support/tickets/${encodeURIComponent(id)}/messages`,
+      `/admin/support/tickets/${encodeURIComponent(id)}/messages`,
       { body, internal: opts.internal, ai_drafted: opts.ai_drafted }
     )
     return data.data
   },
   async assign(id: string, staff_id?: string) {
     const { data } = await apiClient.post<{ data: Ticket }>(
-      `/api/admin/support/tickets/${encodeURIComponent(id)}/assign`,
+      `/admin/support/tickets/${encodeURIComponent(id)}/assign`,
       { staff_id }
     )
     return data.data
   },
   async resolve(id: string) {
     const { data } = await apiClient.post<{ data: Ticket }>(
-      `/api/admin/support/tickets/${encodeURIComponent(id)}/resolve`
+      `/admin/support/tickets/${encodeURIComponent(id)}/resolve`
     )
     return data.data
   },
   async close(id: string) {
     const { data } = await apiClient.post<{ data: Ticket }>(
-      `/api/admin/support/tickets/${encodeURIComponent(id)}/close`
+      `/admin/support/tickets/${encodeURIComponent(id)}/close`
     )
     return data.data
   },
   async draftReply(id: string) {
     const { data } = await apiClient.post<{ data: { draft: string; confidence: number; warnings: string[]; ai_drafted: true } }>(
-      `/api/admin/support/tickets/${encodeURIComponent(id)}/draft-reply`
+      `/admin/support/tickets/${encodeURIComponent(id)}/draft-reply`
     )
     return data.data
   },
@@ -127,7 +127,7 @@ export interface MarketingList {
 }
 export const adminMarketingService = {
   async listSegments() {
-    const { data } = await apiClient.get<{ data: MarketingList[] }>('/api/admin/marketing/lists')
+    const { data } = await apiClient.get<{ data: MarketingList[] }>('/admin/marketing/lists')
     return data.data
   },
   async send(payload: {
@@ -141,7 +141,7 @@ export const adminMarketingService = {
     confirm?: string
     confirm_contact_count?: number
   }) {
-    const { data } = await apiClient.post<{ data: any }>('/api/admin/marketing/campaigns', payload)
+    const { data } = await apiClient.post<{ data: any }>('/admin/marketing/campaigns', payload)
     return data.data
   },
 }

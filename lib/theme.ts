@@ -3,33 +3,38 @@
  * Centralized configuration for colors, typography, spacing, and other design variables
  */
 
+import { COLORS, SHADOWS, fonts } from '@/styles/tokens'
+
 export const colors = {
-  primary: '#6366F1', // Indigo
-  primaryLight: '#818CF8',
-  primaryDark: '#4F46E5',
-  secondary: '#F43F5E', // Rose
-  secondaryLight: '#FB7185',
-  secondaryDark: '#E11D48',
-  accent: '#F59E0B', // Amber
-  accentLight: '#FBBF24',
-  accentDark: '#D97706',
-  background: '#F8FAFC',
-  surface: '#FFFFFF',
-  text: '#0F172A',
-  textMuted: '#64748B',
-  border: '#E2E8F0',
-  error: '#EF4444',
-  errorLight: '#FCA5A5',
-  success: '#10B981',
-  successLight: '#A7F3D0',
-  warning: '#F59E0B',
-  warningLight: '#FCD34D',
-  info: '#0EA5E9',
-  infoLight: '#BAE6FD',
+  primary: COLORS.PRIMARY,
+  primaryLight: COLORS.PRIMARY_LIGHT,
+  primaryDark: COLORS.PRIMARY_DARK,
+  primaryBg: COLORS.PRIMARY_BG,
+  secondary: COLORS.SECONDARY,
+  secondaryLight: COLORS.SECONDARY_LIGHT,
+  secondaryDark: COLORS.SECONDARY_DARK,
+  accent: COLORS.ACCENT,
+  accentLight: COLORS.ACCENT_LIGHT,
+  accentDark: COLORS.ACCENT_DARK,
+  background: COLORS.BG,
+  surface: COLORS.SURFACE,
+  text: COLORS.TEXT,
+  textMuted: COLORS.MUTED_TEXT,
+  border: COLORS.BORDER,
+  error: COLORS.ERROR,
+  errorLight: COLORS.ERROR_BG,
+  errorDark: COLORS.ERROR_DARK,
+  success: COLORS.SUCCESS,
+  successLight: COLORS.SUCCESS_BG,
+  warning: COLORS.WARNING,
+  warningLight: COLORS.WARNING_BG,
+  info: COLORS.INFO,
+  infoLight: COLORS.INFO_BG,
 }
 
 export const typography = {
-  fontFamily: "'Georgia', 'Times New Roman', serif",
+  fontFamily: fonts.text,
+  displayFamily: fonts.display,
   fontSize: {
     xs: '0.75rem', // 12px
     sm: '0.875rem', // 14px
@@ -71,12 +76,12 @@ export const spacing = {
 }
 
 export const shadows = {
-  none: 'none',
-  sm: '0 1px 2px 0 rgba(15, 23, 42, 0.05)',
-  base: '0 1px 3px 0 rgba(15, 23, 42, 0.1), 0 1px 2px 0 rgba(15, 23, 42, 0.06)',
-  md: '0 4px 6px -1px rgba(15, 23, 42, 0.1), 0 2px 4px -1px rgba(15, 23, 42, 0.06)',
-  lg: '0 10px 15px -3px rgba(15, 23, 42, 0.1), 0 4px 6px -2px rgba(15, 23, 42, 0.05)',
-  xl: '0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 10px 10px -5px rgba(15, 23, 42, 0.04)',
+  none: SHADOWS.NONE,
+  sm: SHADOWS.XS,
+  base: SHADOWS.SM,
+  md: SHADOWS.MD,
+  lg: SHADOWS.LG,
+  xl: SHADOWS.XL,
 }
 
 export const borderRadius = {

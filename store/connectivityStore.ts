@@ -18,7 +18,7 @@ const COPY: Record<ConnectivityReason, ConnectivityCopy> = {
   },
   'network-error': {
     title: "Can't reach Honest Need",
-    message: "We're having trouble connecting to our servers. Check your internet connection, then tap Retry.",
+    message: "We're having trouble connecting to our servers. Check your internet connection, then tap Try again.",
     tone: 'warning',
   },
   timeout: {
@@ -28,7 +28,7 @@ const COPY: Record<ConnectivityReason, ConnectivityCopy> = {
   },
   'server-error': {
     title: 'Something went wrong on our end',
-    message: "Our team has been notified and we're on it. Please try again in a moment.",
+    message: "This isn't your connection. Please try again in a moment.",
     tone: 'error',
   },
 }

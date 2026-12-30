@@ -18,7 +18,6 @@ export const useCampaignMilestones = (campaignId: string, limit = 50) => {
     queryFn: () => campaignMilestoneService.listMilestones(campaignId, limit),
     enabled: !!campaignId,
     staleTime: 2 * 60 * 1000,
-    retry: 1,
   })
 }
 
@@ -29,7 +28,7 @@ export const useCreateMilestone = (campaignId: string) => {
       campaignMilestoneService.createMilestone(campaignId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: MILESTONE_KEYS.list(campaignId) })
-      toast.success('Milestone added 🎉')
+      toast.success('Milestone added')
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Failed to add milestone')

@@ -1,12 +1,8 @@
-'use client'
+import type { Metadata } from 'next'
+import Boosts from '@/components/studio/Boosts'
 
-import { BoostManager } from '@/components/boost'
+export const metadata: Metadata = { title: 'Boosts' }
 
-/**
- * Creator Boosts Dashboard Page
- * Shows all active and past boosts for the creator.
- * Layout + design system live in BoostManager (matches /dashboard).
- */
 export default function BoostsPage() {
-  return <BoostManager />
+  return <Boosts />
 }

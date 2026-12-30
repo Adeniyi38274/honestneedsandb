@@ -1,410 +1,117 @@
 'use client'
 
 import React, { useState } from 'react'
-import styled from 'styled-components'
-import { Trash2, Plus, Calendar, User, MessageSquare } from 'lucide-react'
+import { toast } from 'react-toastify'
 import { useCampaignUpdates, useCreateCampaignUpdate, useDeleteCampaignUpdate } from '@/api/hooks/useCampaignUpdates'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
-import { Card } from '@/components/Card'
-import { Button } from '@/components/Button'
-import { useAuthStore } from '@/store/authStore'
+import { Ask, type Question } from '@/components/ui/Ask'
+import { Button } from '@/components/ui/Button'
+import { getApiErrorMessage } from '@/lib/api'
+import { normalizeImageUrl } from '@/utils/imageUtils'
+import { timeAgo } from '@/utils/timeAgo'
+import s from './detail.module.css'
 
-const Container = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-`
+const BLANK = { title: '', content: '', imageUrl: '' }
 
-const Header = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-
-  @media (max-width: 640px) {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-`
-
-const Title = styled.h3`
-  font-size: 24px;
-  font-weight: 700;
-  color: #111827;
-  margin: 0;
-`
-
-const UpdatesList = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-`
-
-const UpdateCard = styled(Card)`
-  padding: 20px;
-  border-left: 4px solid #3b82f6;
-  transition: all 0.2s ease;
-
-  &:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-`
-
-const UpdateHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 12px;
-`
-
-const UpdateTitle = styled.h4`
-  font-size: 18px;
-  font-weight: 600;
-  color: #111827;
-  margin: 0;
-`
-
-const DeleteButton = styled.button`
-  background: none;
-  border: none;
-  color: #ef4444;
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  transition: background 0.2s ease;
-
-  &:hover {
-    background: #fee2e2;
-  }
-
-  svg {
-    width: 18px;
-    height: 18px;
-  }
-`
-
-const UpdateMeta = styled.div`
-  display: flex;
-  gap: 16px;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: #6b7280;
-  flex-wrap: wrap;
-`
-
-const MetaItem = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 4px;
-
-  svg {
-    width: 14px;
-    height: 14px;
-  }
-`
-
-const UpdateContent = styled.p`
-  font-size: 14px;
-  line-height: 1.6;
-  color: #374151;
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-`
-
-const UpdateImage = styled.img`
-  width: 100%;
-  max-height: 300px;
-  object-fit: cover;
-  border-radius: 6px;
-  margin-top: 12px;
-`
-
-const EmptyState = styled.div`
-  padding: 40px 20px;
-  text-align: center;
-  color: #9ca3af;
-  background: #f9fafb;
-  border-radius: 8px;
-`
-
-const EmptyIcon = styled.div`
-  font-size: 40px;
-  margin-bottom: 12px;
-`
-
-const EmptyText = styled.p`
-  font-size: 14px;
-  margin: 0;
-`
-
-const FormSection = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 20px;
-  background: #f9fafb;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-`
-
-const FormGroup = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-`
-
-const Label = styled.label`
-  font-size: 13px;
-  font-weight: 600;
-  color: #4b5563;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-`
-
-const Input = styled.input`
-  padding: 10px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  transition: border-color 0.2s ease;
-
-  &:focus {
-    outline: none;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-  }
-`
-
-const Textarea = styled.textarea`
-  padding: 10px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  min-height: 100px;
-  resize: vertical;
-  transition: border-color 0.2s ease;
-
-  &:focus {
-    outline: none;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-  }
-`
-
-const ButtonGroup = styled.div`
-  display: flex;
-  gap: 12px;
-`
-
-interface CampaignUpdatesProps {
-  campaignId: string
-  isCreator?: boolean
-}
-
-/**
- * Campaign Updates Component (Production-Ready)
- * Displays campaign progress updates and allows creators to post new updates
- */
-export const CampaignUpdates: React.FC<CampaignUpdatesProps> = ({
-  campaignId,
-  isCreator = false,
-}) => {
-  const { user } = useAuthStore()
-  const { data: updates, isLoading, error } = useCampaignUpdates(campaignId)
+export const CampaignUpdates: React.FC<{ campaignId: string; isCreator?: boolean }> = ({ campaignId, isCreator = false }) => {
+  const { data, isLoading, isError, refetch } = useCampaignUpdates(campaignId)
   const createUpdate = useCreateCampaignUpdate(campaignId)
   const deleteUpdate = useDeleteCampaignUpdate(campaignId)
-  const [showForm, setShowForm] = useState(false)
-  const [formData, setFormData] = useState({ title: '', content: '', imageUrl: '' })
+  const [asking, setAsking] = useState<Question | null>(null)
+  const [writing, setWriting] = useState(false)
+  const [form, setForm] = useState(BLANK)
+  const set = (patch: Partial<typeof BLANK>) => setForm((f) => ({ ...f, ...patch }))
 
-  // Ensure updates is always an array, handling various response formats
-  const updatesArray = (() => {
-    console.log('🔍 CampaignUpdates - updates data:', { updates, isArray: Array.isArray(updates), type: typeof updates })
-    
-    if (Array.isArray(updates)) {
-      return updates
-    }
-    
-    if (updates && typeof updates === 'object' && 'updates' in updates && Array.isArray(updates.updates)) {
-      return updates.updates
-    }
-    
-    if (updates && typeof updates === 'object' && 'data' in updates && Array.isArray(updates.data)) {
-      return updates.data
-    }
-    
-    return []
-  })()
+  const updates = [...(data ?? [])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const post = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!formData.title.trim() || !formData.content.trim()) {
-      alert('Please fill in title and content')
-      return
-    }
-
+    if (form.title.trim().length < 5) return void toast.error('Give it a title of at least 5 letters')
+    if (form.content.trim().length < 10) return void toast.error('Write a little more about what’s new')
     try {
       await createUpdate.mutateAsync({
-        title: formData.title,
-        content: formData.content,
-        imageUrl: formData.imageUrl || undefined,
+        title: form.title.trim(),
+        content: form.content.trim(),
+        imageUrl: form.imageUrl.trim() || undefined,
       })
-      setFormData({ title: '', content: '', imageUrl: '' })
-      setShowForm(false)
-    } catch (error) {
-      console.error('Failed to create update:', error)
-      alert('Failed to create update')
+      setForm(BLANK)
+      setWriting(false)
+      toast.success('Update posted')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Your update didn’t post. Please try again.'))
     }
   }
-
-  const handleDelete = async (updateId: string) => {
-    if (confirm('Are you sure you want to delete this update?')) {
-      try {
-        await deleteUpdate.mutateAsync(updateId)
-      } catch (error) {
-        console.error('Failed to delete update:', error)
-        alert('Failed to delete update')
-      }
-    }
+  const remove = (id: string) => {
+    setAsking({ title: 'Delete this update?', text: 'People who follow this campaign won’t see it any more.', action: 'Delete it', danger: true, run: () => deleteUpdate.mutateAsync(id) })
   }
-
-  const sortedUpdates = Array.isArray(updatesArray) 
-    ? [...updatesArray].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      )
-    : []
 
   return (
-    <Container>
-      <Header>
-        <Title>📝 Progress Updates</Title>
-        {isCreator && (
-          <Button
-            variant="primary"
-            onClick={() => setShowForm(!showForm)}
-          >
-            <Plus style={{ width: 16, height: 16 }} />
-            {showForm ? 'Cancel' : 'Post Update'}
-          </Button>
-        )}
-      </Header>
-
-      {showForm && isCreator && (
-        <FormSection>
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <FormGroup>
-              <Label>Update Title</Label>
-              <Input
-                type="text"
-                placeholder="e.g., Campaign Update #1"
-                value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                maxLength={100}
-              />
-              <span style={{ fontSize: '12px', color: '#9ca3af', marginTop: 4 }}>
-                {formData.title.length}/100
-              </span>
-            </FormGroup>
-
-            <FormGroup>
-              <Label>Update Content</Label>
-              <Textarea
-                placeholder="Share what's happening with your campaign..."
-                value={formData.content}
-                onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                maxLength={2000}
-              />
-              <span style={{ fontSize: '12px', color: '#9ca3af', marginTop: 4 }}>
-                {formData.content.length}/2000
-              </span>
-            </FormGroup>
-
-            <FormGroup>
-              <Label>Image URL (Optional)</Label>
-              <Input
-                type="url"
-                placeholder="https://example.com/image.jpg"
-                value={formData.imageUrl}
-                onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-              />
-            </FormGroup>
-
-            <ButtonGroup>
-              <Button
-                variant="primary"
-                type="submit"
-                disabled={createUpdate.isPending}
-              >
-                {createUpdate.isPending ? 'Posting...' : 'Post Update'}
-              </Button>
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => setShowForm(false)}
-              >
-                Cancel
-              </Button>
-            </ButtonGroup>
-          </form>
-        </FormSection>
+    <div className={s.block}>
+      <Ask q={asking} onClose={() => setAsking(null)} />
+      {isCreator && !writing && (
+        <Button variant="secondary" onClick={() => setWriting(true)}>
+          Post an update
+        </Button>
+      )}
+      {isCreator && writing && (
+        <form className={s.form} onSubmit={post}>
+          <label>
+            Title
+            <input type="text" maxLength={100} value={form.title} onChange={(e) => set({ title: e.target.value })} />
+          </label>
+          <label>
+            What’s new?
+            <textarea rows={5} maxLength={2000} value={form.content} onChange={(e) => set({ content: e.target.value })} />
+          </label>
+          <label>
+            Photo link (optional)
+            <input type="url" placeholder="https://" value={form.imageUrl} onChange={(e) => set({ imageUrl: e.target.value })} />
+          </label>
+          <div className={s.row}>
+            <Button type="submit" disabled={!form.title.trim() || !form.content.trim()} isLoading={createUpdate.isPending}>
+              Post update
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setWriting(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
       )}
 
       {isLoading ? (
-        <LoadingSpinner />
-      ) : sortedUpdates && sortedUpdates.length > 0 ? (
-        <UpdatesList>
-          {sortedUpdates.map((update) => (
-            <UpdateCard key={update.id}>
-              <UpdateHeader>
-                <UpdateTitle>{update.title}</UpdateTitle>
-                {isCreator && (
-                  <DeleteButton
-                    onClick={() => handleDelete(update.id)}
-                    disabled={deleteUpdate.isPending}
-                    title="Delete update"
-                  >
-                    <Trash2 />
-                  </DeleteButton>
+        <div className={s.waiting} aria-label="Loading updates" />
+      ) : isError ? (
+        <p className={s.quiet}>
+          The updates didn’t load.{' '}
+          <button type="button" className={s.link} onClick={() => refetch()}>
+            Try again
+          </button>
+        </p>
+      ) : updates.length > 0 ? (
+        <ol className={s.updates}>
+          {updates.map((u) => (
+            <li key={u.id}>
+              <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time>
+              <div>
+                <h3>{u.title}</h3>
+                <p className={s.prose}>{u.content}</p>
+                {u.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={normalizeImageUrl(u.imageUrl) || u.imageUrl} alt="" loading="lazy" />
                 )}
-              </UpdateHeader>
-
-              <UpdateMeta>
-                <MetaItem>
-                  <Calendar />
-                  {new Date(update.createdAt).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                  })}
-                </MetaItem>
-                <MetaItem>
-                  <MessageSquare />
-                  {update.content.split('\n').length} lines
-                </MetaItem>
-              </UpdateMeta>
-
-              <UpdateContent>{update.content}</UpdateContent>
-
-              {update.imageUrl && <UpdateImage src={update.imageUrl} alt={update.title} />}
-            </UpdateCard>
+                {isCreator && (
+                  <button type="button" className={s.link} disabled={deleteUpdate.isPending} onClick={() => remove(u.id)}>
+                    Delete
+                  </button>
+                )}
+              </div>
+            </li>
           ))}
-        </UpdatesList>
+        </ol>
       ) : (
-        <EmptyState>
-          <EmptyIcon>📭</EmptyIcon>
-          <EmptyText>
-            {isCreator
-              ? 'No updates yet. Share progress with your supporters!'
-              : 'No updates from the creator yet.'}
-          </EmptyText>
-        </EmptyState>
+        <p className={s.quiet}>
+          {isCreator ? 'Post your first update so supporters can see where their help is going.' : 'No updates yet.'}
+        </p>
       )}
-    </Container>
+    </div>
   )
 }

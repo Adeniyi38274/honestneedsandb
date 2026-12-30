@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
+import { getApiErrorMessage } from '@/lib/api'
 import { volunteerProgramService } from '@/api/services/volunteerProgramService'
 import type {
   RegisterVolunteerPayload,
@@ -44,10 +45,22 @@ export function useRegisterVolunteer() {
   return useMutation({
     mutationFn: (payload: RegisterVolunteerPayload) => volunteerProgramService.register(payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: volunteerProgramKeys.progress() })
-      toast.success('Volunteer profile created!')
+      qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
+      toast.success('Your volunteer profile is ready')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not create volunteer profile.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your profile didn’t save. Try again.')),
+  })
+}
+
+export function useUpdateVolunteer(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: Partial<RegisterVolunteerPayload>) => volunteerProgramService.updateProfile(id, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
+      toast.success('Your volunteer profile is saved')
+    },
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your profile didn’t save. Try again.')),
   })
 }
 
@@ -93,9 +106,10 @@ export function useRequestAssignment() {
       volunteerProgramService.requestAssignment(volunteerId, payload),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.profile(vars.volunteerId) })
-      toast.success('Invitation sent — the volunteer will be notified.')
+      qc.invalidateQueries({ queryKey: volunteerProgramKeys.sentAssignments() })
+      toast.success('Invitation sent')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not send the invitation.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your invitation didn’t send. Try again.')),
   })
 }
 
@@ -116,9 +130,9 @@ export function useAcceptAssignment() {
       volunteerProgramService.acceptAssignment(volunteerId, assignmentId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Assignment accepted — you can mark it complete when done.')
+      toast.success('You’re on. Tell them when it’s done.')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not accept the assignment.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'We couldn’t accept that. Try again.')),
   })
 }
 
@@ -129,9 +143,9 @@ export function useDeclineAssignment() {
       volunteerProgramService.declineAssignment(volunteerId, assignmentId, reason),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Invitation declined.')
+      toast.success('Invitation declined')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not decline the assignment.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'We couldn’t decline that. Try again.')),
   })
 }
 
@@ -142,9 +156,9 @@ export function useCompleteAssignment() {
       volunteerProgramService.completeAssignment(volunteerId, assignmentId, hours, notes),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Assignment marked complete. Your hours were added.')
+      toast.success('Marked as done. Your hours are saved.')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not complete the assignment.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'We couldn’t save that. Try again.')),
   })
 }
 
@@ -165,9 +179,9 @@ export function useReviewAssignment() {
       volunteerProgramService.reviewAssignment(volunteerId, assignmentId, rating, comment),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Review submitted — thanks for the feedback!')
+      toast.success('Thanks for your review')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not submit the review.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your review didn’t save. Try again.')),
   })
 }
 
@@ -184,10 +198,11 @@ export function useVolunteerLeaderboard(
 }
 
 // ── VO-03 / VO-06: Hour logging ────────────────────────────────────────
-export function useMyHourLogs(params: { page?: number; limit?: number; status?: string } = {}) {
+export function useMyHourLogs(params: { page?: number; limit?: number; status?: string } = {}, enabled = true) {
   return useQuery({
     queryKey: volunteerProgramKeys.myHourLogs(params),
     queryFn: () => volunteerProgramService.listMyHourLogs(params),
+    enabled,
     staleTime: 30 * 1000,
     placeholderData: keepPreviousData,
   })
@@ -199,9 +214,9 @@ export function useLogHours() {
     mutationFn: (payload: LogHoursPayload) => volunteerProgramService.logHours(payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Hours logged — pending verification.')
+      toast.success('Hours saved. Someone will check them next.')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not log hours.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your hours didn’t save. Try again.')),
   })
 }
 
@@ -211,9 +226,9 @@ export function useCancelHourLog() {
     mutationFn: (logId: string) => volunteerProgramService.cancelHourLog(logId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Hour log cancelled.')
+      toast.success('Those hours were removed')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not cancel hour log.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'We couldn’t remove those hours. Try again.')),
   })
 }
 
@@ -236,9 +251,9 @@ export function useVerifyHourLog() {
       volunteerProgramService.verifyHourLog(logId, payload),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success(vars.payload.decision === 'verify' ? 'Hours verified.' : 'Hours rejected.')
+      toast.success(vars.payload.decision === 'verify' ? 'Hours approved' : 'Hours turned down')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not review hour log.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'That didn’t save. Try again.')),
   })
 }
 
@@ -275,9 +290,9 @@ export function useRequestReference() {
     mutationFn: (payload: RequestReferencePayload) => volunteerProgramService.requestReference(payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Reference requested.')
+      toast.success('Your request was sent')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not request reference.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your request didn’t send. Try again.')),
   })
 }
 
@@ -287,9 +302,9 @@ export function useIssueReference() {
     mutationFn: (payload: IssueReferencePayload) => volunteerProgramService.issueReference(payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Reference issued.')
+      toast.success('Your reference was sent')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not issue reference.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Your reference didn’t send. Try again.')),
   })
 }
 
@@ -300,9 +315,9 @@ export function useDeclineReference() {
       volunteerProgramService.declineReference(letterId, reason),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success('Reference request declined.')
+      toast.success('Request declined')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not decline reference.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'We couldn’t decline that. Try again.')),
   })
 }
 
@@ -313,8 +328,8 @@ export function useSetReferenceVisibility() {
       volunteerProgramService.setReferenceVisibility(letterId, isPublic),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: volunteerProgramKeys.all })
-      toast.success(data.is_public ? 'Reference is now public.' : 'Reference is now private.')
+      toast.success(data.is_public ? 'Anyone with the link can read it now' : 'Only you can read it now')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not update visibility.'),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'That didn’t save. Try again.')),
   })
 }

@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { messagingService } from '@/api/services/messagingService'
+import { notificationKeys } from '@/api/hooks/useNotifications'
 import type {
   Conversation,
   Message,
@@ -59,15 +60,11 @@ export function useConversation(conversationId?: string) {
 export function useMessageThread(conversationId?: string) {
   return useInfiniteQuery({
     queryKey: messageKeys.thread(conversationId ?? ''),
-    queryFn: ({ pageParam = 1 }) =>
-      messagingService.listMessages(conversationId as string, {
-        page: pageParam as number,
-        limit: THREAD_PAGE_SIZE,
-      }),
+    queryFn: ({ pageParam }) => messagingService.listMessages(conversationId as string, { limit: THREAD_PAGE_SIZE, before: pageParam }),
     enabled: !!conversationId,
-    initialPageParam: 1,
-    getNextPageParam: (lastPage: Paginated<Message>) =>
-      lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
+    initialPageParam: undefined as string | undefined,
+    // Older than the oldest one here, so new arrivals can't shift the pages.
+    getNextPageParam: (lastPage: Paginated<Message>) => (lastPage.pagination.hasMore ? lastPage.data[lastPage.data.length - 1]?.created_at : undefined),
     staleTime: 15 * 1000,
   })
 }
@@ -135,7 +132,7 @@ export function useSendMessage(conversationId: string, currentUserId: string) {
       qc.setQueryData(messageKeys.thread(conversationId), (old: any) => {
         if (!old) {
           return {
-            pageParams: [1],
+            pageParams: [undefined],
             pages: [
               {
                 data: [optimistic],
@@ -154,9 +151,14 @@ export function useSendMessage(conversationId: string, currentUserId: string) {
     },
 
     onError: (_err, _payload, ctx) => {
-      if (ctx?.previous) {
-        qc.setQueryData(messageKeys.thread(conversationId), ctx.previous)
-      }
+      // Take out only the message that failed; others may have arrived since.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      qc.setQueryData(messageKeys.thread(conversationId), (old: any) =>
+        old && {
+          ...old,
+          pages: old.pages.map((p: Paginated<Message>) => ({ ...p, data: p.data.filter((m) => m._tempId !== ctx?.tempId) })),
+        }
+      )
     },
 
     onSuccess: (real, _payload, ctx) => {
@@ -166,7 +168,7 @@ export function useSendMessage(conversationId: string, currentUserId: string) {
         const pages = old.pages.map((p: Paginated<Message>) => ({
           ...p,
           data: p.data.map((m) =>
-            m._tempId === ctx?.tempId ? { ...real, _status: 'sent' as const } : m
+            m._tempId === ctx?.tempId ? { ...real, _tempId: m._tempId, _status: 'sent' as const } : m
           ),
         }))
         return { ...old, pages }
@@ -207,6 +209,7 @@ export function useMarkConversationRead() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: messageKeys.unread() })
+      qc.invalidateQueries({ queryKey: notificationKeys.all }) // The notices about it are read too
     },
   })
 }
@@ -240,8 +243,10 @@ export function useConversationActions() {
 
 export function useMessageActions(conversationId: string) {
   const qc = useQueryClient()
-  const invalidateThread = () =>
-    qc.invalidateQueries({ queryKey: messageKeys.thread(conversationId) })
+  const invalidateThread = () => {
+    qc.invalidateQueries({ queryKey: messageKeys.conversations() }) // The list shows the last message
+    return qc.invalidateQueries({ queryKey: messageKeys.thread(conversationId) })
+  }
 
   const edit = useMutation({
     mutationFn: ({ messageId, body }: { messageId: string; body: string }) =>

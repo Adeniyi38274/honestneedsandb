@@ -1,6 +1,7 @@
 import { apiClient } from '@/lib/api'
 import type { CampaignFilters } from '@/store/filterStore'
 import { normalizeImageUrl } from '@/utils/imageUrlNormalizer'
+import type { PaymentMethod } from '@/utils/paymentMethods'
 
 /**
  * Campaign API Service
@@ -53,7 +54,9 @@ export interface Campaign {
   // NEW: Sharing campaign configuration
   share_config?: {
     total_budget?: number // in cents
-    current_budget_remaining?: number // in cents
+    committed_budget_remaining?: number // in cents, what's still left to earn
+    committed_total?: number // in cents
+    current_budget_remaining?: number // in cents, only on older campaigns
     amount_per_share?: number // in cents
     is_paid_sharing_active?: boolean
     share_channels?: string[]
@@ -69,6 +72,7 @@ export interface Campaign {
 }
 
 export interface CampaignDetail extends Campaign {
+  prayer_config?: { enabled?: boolean; [key: string]: unknown }
   full_description: string
   payment_methods: Array<{
     type: string
@@ -114,6 +118,36 @@ export interface CampaignListResponse {
   totalPages: number
 }
 
+/** One way to be paid is always the main one: the first, unless another was chosen. */
+function withPrimary<T extends { is_primary?: boolean }>(methods: T[]): T[] {
+  return methods.some((m) => m.is_primary) ? methods : methods.map((m, i) => ({ ...m, is_primary: i === 0 }))
+}
+
+/**
+ * Payment details in the backend's own field names. Forms use camelCase
+ * (accountNumber), so either spelling is accepted and nothing goes missing.
+ */
+function toBackendPayment(method: Record<string, any>): Record<string, any> {
+  const read = (...keys: string[]) => keys.map((k) => method[k]).find((v) => typeof v === 'string' && v.trim())?.trim()
+  const fields: Record<string, string | undefined> = {
+    account_holder: read('account_holder', 'accountHolder'),
+    account_number: read('account_number', 'accountNumber'),
+    routing_number: read('routing_number', 'routingNumber'),
+    username: read('username'),
+    email: read('email'),
+    phone: read('phone'),
+    cashtag: read('cashtag'),
+    crypto_type: read('crypto_type', 'cryptoType'),
+    wallet_address: read('wallet_address', 'walletAddress'),
+    details: read('details'),
+  }
+  return {
+    type: method.type || 'bank_transfer',
+    is_primary: method.is_primary || false,
+    ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v)),
+  }
+}
+
 class CampaignService {
   /**
    * Get campaign list with filters
@@ -137,19 +171,10 @@ class CampaignService {
       if (filters?.geographicScope && filters.geographicScope !== 'all') params.scope = filters.geographicScope
       if (filters?.minGoal !== undefined) params.minGoal = filters.minGoal
       if (filters?.maxGoal !== undefined) params.maxGoal = filters.maxGoal
-      // Only send status if it's not 'all' (treat 'all' as no filter)
-      if (filters?.status && filters.status !== 'all') params.status = filters.status
+      // Without one, the API only lists live campaigns
+      if (filters?.status) params.status = filters.status
       if (filters?.sortBy) params.sort = filters.sortBy
 
-      console.log('📋 [CampaignService] getCampaigns: REQUEST', {
-        page,
-        limit,
-        paramsKeys: Object.keys(params),
-        params,
-        statusFilter: filters?.status,
-        sendingStatus: filters?.status && filters.status !== 'all' ? filters.status : 'NOT SENT (all)',
-        endpoint: '/campaigns',
-      })
 
       const response = await apiClient.get<any>('/campaigns', {
         params,
@@ -173,19 +198,6 @@ class CampaignService {
         totalPages: pagination?.totalPages || 1,
       }
 
-      console.log('📋 [CampaignService] getCampaigns: RESPONSE', {
-        rawResponseKeys: Object.keys(response.data),
-        campaignCount: formattedResponse.campaigns?.length || 0,
-        total: formattedResponse.total,
-        page: formattedResponse.page,
-        totalPages: formattedResponse.totalPages,
-        campaigns: formattedResponse.campaigns?.map(c => ({
-          id: c.id || c._id,
-          title: c.title,
-          status: c.status,
-          created_at: c.created_at,
-        })),
-      })
 
       return formattedResponse
     } catch (error: any) {
@@ -214,13 +226,6 @@ class CampaignService {
         campaign.image_url = normalizeImageUrl(campaign.image_url) || campaign.image_url
       }
 
-      console.log('✅ [Service] useCampaign: Campaign data extracted', {
-        campaignId: id,
-        hasTitle: !!campaign?.title,
-        hasStatus: !!campaign?.status,
-        imageUrl: campaign?.image_url,
-        imageUrlNormalized: campaign?.image_url ? normalizeImageUrl(campaign.image_url) : null,
-      })
       return campaign
     } catch (error: any) {
       if (error.response?.status === 404) {
@@ -230,6 +235,12 @@ class CampaignService {
     }
   }
 
+  /** Where to send a gift. Kept out of the campaign itself, which anyone can open. */
+  async getWaysToPay(id: string): Promise<PaymentMethod[]> {
+    const { data } = await apiClient.get<{ data: PaymentMethod[] }>(`/campaigns/${id}/ways-to-pay`)
+    return data.data
+  }
+
   /**
    * Get campaign analytics
    * Transforms nested backend response into flat frontend structure
@@ -237,11 +248,6 @@ class CampaignService {
   async getCampaignAnalytics(id: string): Promise<CampaignAnalytics> {
     const startTime = Date.now()
     try {
-      console.log('📊 [Service] campaignService.getCampaignAnalytics: Starting request', {
-        campaignId: id,
-        endpoint: `/campaigns/${id}/analytics`,
-        timestamp: new Date().toISOString(),
-      })
 
       const response = await apiClient.get<{ success: boolean; message: string; data: any }>(
         `/campaigns/${id}/analytics`
@@ -254,16 +260,6 @@ class CampaignService {
       const analytics = this.transformAnalyticsResponse(backendAnalytics)
 
       const elapsedTime = Date.now() - startTime
-      console.log('✅ [Service] campaignService.getCampaignAnalytics: Request succeeded', {
-        campaignId: id,
-        analyticsKeys: Object.keys(analytics || {}),
-        statusCode: response.status,
-        elapsedTime: `${elapsedTime}ms`,
-        dataSize: JSON.stringify(analytics || {}).length,
-        totalDonations: analytics?.totalDonations,
-        totalRaised: analytics?.totalRaised,
-        totalShares: analytics?.totalShares,
-      })
 
       return analytics
     } catch (error: any) {
@@ -348,13 +344,8 @@ class CampaignService {
    */
   async getTrendingCampaigns(limit: number = 6): Promise<Campaign[]> {
     try {
-      const response = await apiClient.get<{ campaigns: Campaign[] }>(
-        '/campaigns/trending',
-        {
-          params: { limit },
-        }
-      )
-      return response.data.campaigns
+      const response = await apiClient.get<{ data: Campaign[] }>('/campaigns/trending', { params: { limit } })
+      return response.data.data ?? []
     } catch (error: any) {
       console.error('Failed to fetch trending campaigns:', error)
       return []
@@ -370,16 +361,11 @@ class CampaignService {
     limit: number = 3
   ): Promise<Campaign[]> {
     try {
-      const response = await apiClient.get<{ campaigns: Campaign[] }>(
-        `/campaigns/${excludeId}/related`,
-        {
-          params: {
-            needType,
-            limit,
-          },
-        }
-      )
-      return response.data.campaigns || []
+      // /campaigns/:id/related also matches on a category most campaigns leave
+      // empty, so it returns unrelated ones, and without their goals.
+      if (needType === 'other') return [] // nothing in common
+      const { campaigns } = await this.getCampaigns(1, limit + 1, { needTypes: [needType], status: 'active' })
+      return campaigns.filter((c) => String(c._id || c.id) !== excludeId && String(c.id) !== excludeId).slice(0, limit)
     } catch (error: any) {
       console.error('Failed to fetch related campaigns:', error)
       return [] // Always return an array, never undefined
@@ -530,7 +516,6 @@ class CampaignService {
       'accessible-housing': 'individual_disability_support',  // ✅ NEW
 
       // Food & Nutrition categories
-      'emergency-food': 'emergency_food',  // ✅ NEW
       'food-security': 'family_food_assistance',  // ✅ NEW
       'school-meals': 'community_education_program',  // ✅ NEW
       'senior-meals': 'community_senior_program',  // ✅ NEW
@@ -669,7 +654,6 @@ class CampaignService {
     // Empty/missing category (e.g. a stale draft, or a step that was skipped):
     // fall back to the valid 'other' enum value so the backend never 400s.
     if (!category) {
-      console.warn('⚠️ No category provided, defaulting need_type to "other"')
       return 'other'
     }
 
@@ -679,17 +663,9 @@ class CampaignService {
       // stale persisted value). A blind hyphen→underscore replacement produces
       // values that are NOT in the backend need_type enum (e.g. "music_album"),
       // which the API rejects with a 400. Default to the always-valid 'other'.
-      console.warn(
-        `⚠️ No need_type mapping for category "${category}", defaulting to "other"`,
-        { category }
-      )
       return 'other'
     }
 
-    console.log('📋 campaignService.mapCategoryToNeedType:', {
-      category,
-      mapped: mappedType,
-    })
 
     return mappedType
   }
@@ -700,11 +676,6 @@ class CampaignService {
    * Generates required fields like goals and payment_methods
    */
   private static convertWizardDataToBackendFormat(data: Record<string, any>): Record<string, any> {
-    console.log('📋 campaignService.convertWizardDataToBackendFormat: Converting data', {
-      dataKeys: Object.keys(data),
-      campaignType: data.campaignType,
-      category: data.category,
-    })
 
     // Map category to need_type using conversion function
     const needType = CampaignService.mapCategoryToNeedType(data.category || '')
@@ -715,6 +686,9 @@ class CampaignService {
       description: data.description || '',
       // Use mapped need_type
       need_type: needType,
+      // What they picked, which is more exact than the need it's filed under
+      category: data.category || undefined,
+      duration_days: data.days,
       language: data.language || 'en',
       currency: data.currency || 'USD',
     }
@@ -783,66 +757,10 @@ class CampaignService {
 
       // Handle payment methods
       const paymentMethods = fundraisingData.paymentMethods || []
-      const processedPaymentMethods = paymentMethods.map((method: any) => {
-        const processedMethod: any = {
-          type: method.type || 'bank_transfer',
-          is_primary: method.is_primary || false,
-        }
-        
-        // Include all plain text payment details (no encryption needed).
-        // The wizard's PaymentMethodsManager emits camelCase (accountNumber,
-        // routingNumber, walletAddress) while the backend expects snake_case —
-        // accept either so bank/crypto details aren't silently dropped.
-        const accountNumber = method.account_number ?? method.accountNumber
-        const routingNumber = method.routing_number ?? method.routingNumber
-        const walletAddress = method.wallet_address ?? method.walletAddress
-
-        // Banking fields
-        if (accountNumber?.trim()) {
-          processedMethod.account_number = accountNumber
-        }
-        if (routingNumber?.trim()) {
-          processedMethod.routing_number = routingNumber
-        }
-        if (method.account_holder?.trim()) {
-          processedMethod.account_holder = method.account_holder
-        }
-
-        // Payment app fields
-        if (method.username?.trim()) {
-          processedMethod.username = method.username
-        }
-        if (method.email?.trim()) {
-          processedMethod.email = method.email
-        }
-        if (method.phone?.trim()) {
-          processedMethod.phone = method.phone
-        }
-        if (method.cashtag?.trim()) {
-          processedMethod.cashtag = method.cashtag
-        }
-        if (walletAddress?.trim()) {
-          processedMethod.wallet_address = walletAddress
-        }
-        if (method.details?.trim()) {
-          processedMethod.details = method.details
-        }
-        
-        console.log('💳 campaignService: Payment method fields to send', {
-          type: method.type,
-          methodFields: Object.keys(processedMethod),
-          processedMethod,
-        })
-        
-        return processedMethod
-      })
+      const processedPaymentMethods = withPrimary(paymentMethods.map(toBackendPayment))
 
       // Ensure at least one payment method (use default if none provided)
       if (processedPaymentMethods.length === 0) {
-        console.warn(
-          '⚠️ No payment methods provided, using default Stripe payment method',
-          { fundraisingData }
-        )
         processedPaymentMethods.push({
           type: 'stripe',
           is_primary: true,
@@ -851,22 +769,10 @@ class CampaignService {
 
       converted.payment_methods = processedPaymentMethods
 
-      console.log('📋 campaignService: Payment methods prepared', {
-        count: processedPaymentMethods.length,
-        methods: processedPaymentMethods,
-      })
 
       // Handle tags
       converted.tags = fundraisingData.tags || []
 
-      // Handle dates
-      if (fundraisingData.duration) {
-        const startDate = new Date()
-        const endDate = new Date()
-        endDate.setDate(endDate.getDate() + fundraisingData.duration)
-        converted.start_date = startDate.toISOString()
-        converted.end_date = endDate.toISOString()
-      }
     } else if (data.campaignType === 'sharing') {
       const sharingData = data.sharingData || {}
 
@@ -904,17 +810,12 @@ class CampaignService {
       // non-functional stripe placeholder).
       converted.payment_methods =
         Array.isArray(sharingData.paymentMethods) && sharingData.paymentMethods.length > 0
-          ? sharingData.paymentMethods
+          ? withPrimary(sharingData.paymentMethods.map(toBackendPayment))
           : [{ type: 'stripe', is_primary: true }];
 
       // Placeholder tags for sharing
       converted.tags = []
 
-      console.log('📋 campaignService: Sharing campaign data preserved', {
-        campaign_type: converted.campaign_type,
-        sharingDataKeys: Object.keys(converted.sharingData),
-        sharingData: converted.sharingData,
-      })
     }
 
     // Ensure goals array has at least one goal
@@ -929,12 +830,6 @@ class CampaignService {
 
     converted.goals = goals
 
-    console.log('📋 campaignService.convertWizardDataToBackendFormat: Conversion complete', {
-      convertedKeys: Object.keys(converted),
-      need_type: converted.need_type,
-      goalsCount: goals.length,
-      paymentMethodsCount: converted.payment_methods?.length,
-    })
 
     return converted
   }
@@ -951,10 +846,6 @@ class CampaignService {
       // Convert wizard form data to backend schema format
       const backendData = CampaignService.convertWizardDataToBackendFormat(data)
 
-      console.log('📋 campaignService.createCampaign: Starting campaign creation', {
-        backendDataKeys: Object.keys(backendData),
-        imageFile: imageFile?.name,
-      })
 
       // Prepare FormData for multipart request
       const formData = new FormData()
@@ -966,43 +857,26 @@ class CampaignService {
       // ✅ Only append need_type for fundraising campaigns (not for sharing)
       if (backendData.campaign_type !== 'sharing') {
         formData.append('need_type', backendData.need_type)
-        console.log('📋 campaignService: need_type appended (fundraising campaign)', {
-          need_type: backendData.need_type,
-        })
       }
 
       // location MUST be stringified as JSON
       if (backendData.location) {
         formData.append('location', JSON.stringify(backendData.location))
-        console.log('📋 campaignService: location stringified as JSON', {
-          location: backendData.location,
-        })
       }
 
       // goals MUST be stringified as JSON array
       if (Array.isArray(backendData.goals)) {
         formData.append('goals', JSON.stringify(backendData.goals))
-        console.log('📋 campaignService: goals stringified as JSON', {
-          goalsCount: backendData.goals.length,
-          goals: backendData.goals,
-        })
       }
 
       // payment_methods MUST be stringified as JSON array
       if (Array.isArray(backendData.payment_methods)) {
         formData.append('payment_methods', JSON.stringify(backendData.payment_methods))
-        console.log('📋 campaignService: payment_methods stringified as JSON', {
-          methodsCount: backendData.payment_methods.length,
-          payment_methods: backendData.payment_methods,
-        })
       }
 
       // tags as CSV string
       if (Array.isArray(backendData.tags)) {
         formData.append('tags', backendData.tags.join(','))
-        console.log('📋 campaignService: tags as CSV string', {
-          tags: backendData.tags,
-        })
       }
 
       // Optional fields
@@ -1010,12 +884,8 @@ class CampaignService {
         formData.append('category', backendData.category)
       }
 
-      if (backendData.start_date) {
-        formData.append('start_date', backendData.start_date)
-      }
-
-      if (backendData.end_date) {
-        formData.append('end_date', backendData.end_date)
+      if (backendData.duration_days) {
+        formData.append('duration_days', String(backendData.duration_days))
       }
 
       formData.append('language', backendData.language || 'en')
@@ -1023,12 +893,6 @@ class CampaignService {
 
       // ✅ Handle prayer configuration if provided
       if (data.prayerConfig) {
-        console.log('📋 campaignService: Prayer config received from wizard', {
-          prayerConfig: data.prayerConfig,
-          enabled: data.prayerConfig.enabled,
-          title: data.prayerConfig.title,
-          settings: data.prayerConfig.settings,
-        })
 
         if (data.prayerConfig.enabled) {
           const prayerConfig = {
@@ -1039,17 +903,7 @@ class CampaignService {
             settings: data.prayerConfig.settings,
           }
           formData.append('prayer_config', JSON.stringify(prayerConfig))
-          console.log('✅ campaignService: prayer_config stringified and appended to FormData', {
-            prayer_config: prayerConfig,
-            jsonString: JSON.stringify(prayerConfig),
-          })
-        } else {
-          console.warn('⚠️ campaignService: Prayer config received but enabled=false, skipping FormData append', {
-            prayerConfig: data.prayerConfig,
-          })
         }
-      } else {
-        console.log('📋 campaignService: No prayer config provided in wizard data')
       }
 
       // ✅ Handle campaign type and type-specific fields
@@ -1058,51 +912,33 @@ class CampaignService {
 
         // Append campaign_type as 'sharing'
         formData.append('campaign_type', 'sharing')
-        console.log('📋 campaignService: campaign_type = sharing')
 
         // Append sharing-specific fields
         if (platforms && Array.isArray(platforms) && platforms.length > 0) {
           formData.append('platforms', JSON.stringify(platforms))
-          console.log('📋 campaignService: platforms stringified as JSON', {
-            platforms: platforms,
-            platformsCount: platforms.length,
-          })
         }
 
         // Append budget (in dollars)
         if (budget) {
           formData.append('budget', budget.toString())
-          console.log('📋 campaignService: budget appended', {
-            budget: budget,
-          })
         }
 
         // Append reward_per_share (in dollars)
         if (rewardPerShare) {
           formData.append('reward_per_share', rewardPerShare.toString())
-          console.log('📋 campaignService: reward_per_share appended', {
-            reward_per_share: rewardPerShare,
-          })
         }
 
         // Append max_shares_per_person if provided
         if (maxShares) {
           formData.append('max_shares_per_person', maxShares.toString())
-          console.log('📋 campaignService: max_shares_per_person appended', {
-            max_shares_per_person: maxShares,
-          })
         }
 
         // Phase A (trust-based): creator's agreement to pay sharers directly.
         // Required server-side before Share-to-Earn activates.
         formData.append('payout_consent', payoutConsent ? 'true' : 'false')
-        console.log('📋 campaignService: payout_consent appended', {
-          payout_consent: !!payoutConsent,
-        })
       } else {
         // Default to fundraising for all other cases
         formData.append('campaign_type', 'fundraising')
-        console.log('📋 campaignService: campaign_type = fundraising')
       }
 
       // Append image if provided
@@ -1110,30 +946,10 @@ class CampaignService {
       const hasImageFile = imageFile && imageFile instanceof File && imageFile.size > 0
       
       if (hasImageFile) {
-        console.log('📋 campaignService: image file is valid, appending to FormData', {
-          fileName: imageFile.name,
-          fileSize: imageFile.size,
-          fileMimeType: imageFile.type,
-        })
         formData.append('image', imageFile as File)
-        console.log('✅ campaignService: image file APPENDED to FormData')
       } else if (imageFile) {
-        console.warn('⚠️ campaignService: imageFile exists but is not valid', {
-          imageFileType: typeof imageFile,
-          isFileInstance: imageFile instanceof File,
-          fileSize: imageFile?.size || 'N/A',
-          fileSizeGreaterThanZero: imageFile?.size > 0,
-        })
-      } else {
-        console.warn('⚠️ campaignService: NO imageFile provided to createCampaign', {
-          imageFile: imageFile,
-        })
       }
 
-      console.log('📋 campaignService: FormData prepared, sending to API', {
-        contentType: 'multipart/form-data',
-        formDataKeys: Array.from(new FormData().keys ? new FormData().keys() : []),
-      })
 
       const response = await apiClient.post<{ id: string; campaign: CampaignDetail }>(
         '/campaigns',
@@ -1146,7 +962,10 @@ class CampaignService {
         }
       )
 
-      return response.data
+      // The API answers either with the campaign itself or wrapped in { data }.
+      const body: any = response.data
+      const campaign = body?.campaign ?? body?.data?.campaign ?? body?.data ?? body
+      return { id: String(body?.id ?? campaign?.id ?? campaign?._id ?? ''), campaign }
     } catch (error: any) {
       console.error('Failed to create campaign:', error)
       throw error
@@ -1312,128 +1131,40 @@ class CampaignService {
   }
 
   /**
-   * Update campaign details (title, description, goalAmount, etc.)
-   * Only allowed for draft campaigns
-   * Immutable fields: campaign_type, need_type
+   * Change a campaign. Everything can change on a draft; once it's live the API
+   * refuses the title, goals, location and length.
    */
   async updateCampaign(
     id: string,
-    data: Record<string, any>,
+    data: {
+      title?: string
+      description?: string
+      category?: string
+      tags?: string[]
+      location?: string
+      days?: number
+      goals?: unknown[]
+      paymentMethods?: Record<string, any>[]
+    },
     imageFile?: File
   ): Promise<CampaignDetail> {
-    try {
-      const formData = new FormData()
-
-      console.log('📝 [CampaignService] updateCampaign: Preparing update', {
-        campaignId: id,
-        updateFields: Object.keys(data),
-        hasImage: !!imageFile,
-      })
-
-      // Basic fields
-      if (data.title) formData.append('title', data.title)
-      if (data.description) formData.append('description', data.description)
-      if (data.category) formData.append('category', data.category)
-
-      // Tags as CSV
-      if (data.tags && Array.isArray(data.tags)) {
-        formData.append('tags', data.tags.join(','))
-      }
-
-      // Handle specific fields for fundraising campaigns
-      if (data.fundraisingData) {
-        const fData = typeof data.fundraisingData === 'string' 
-          ? JSON.parse(data.fundraisingData) 
-          : data.fundraisingData
-        
-        const fundraisingPayload: Record<string, any> = {}
-        
-        if (fData.goalAmount !== undefined) {
-          fundraisingPayload.goalAmount = fData.goalAmount
-        }
-        if (fData.duration !== undefined) {
-          fundraisingPayload.duration = fData.duration
-        }
-        if (fData.paymentMethods) {
-          fundraisingPayload.paymentMethods = fData.paymentMethods
-        }
-        
-        if (Object.keys(fundraisingPayload).length > 0) {
-          formData.append('fundraisingData', JSON.stringify(fundraisingPayload))
-        }
-      }
-
-      // Handle specific fields for sharing campaigns
-      if (data.sharingData) {
-        const sData = typeof data.sharingData === 'string' 
-          ? JSON.parse(data.sharingData) 
-          : data.sharingData
-        
-        const sharingPayload: Record<string, any> = {}
-        
-        if (sData.platforms) {
-          sharingPayload.platforms = sData.platforms
-        }
-        if (sData.rewardPerShare !== undefined) {
-          sharingPayload.rewardPerShare = sData.rewardPerShare
-        }
-        if (sData.totalBudget !== undefined) {
-          sharingPayload.totalBudget = sData.totalBudget
-        }
-        
-        if (Object.keys(sharingPayload).length > 0) {
-          formData.append('sharingData', JSON.stringify(sharingPayload))
-        }
-      }
-
-      // Append image if provided
-      if (imageFile && imageFile instanceof File && imageFile.size > 0) {
-        formData.append('image', imageFile)
-        console.log('📝 [CampaignService] updateCampaign: Image appended', {
-          fileName: imageFile.name,
-          fileSize: imageFile.size,
-        })
-      }
-
-      const response = await apiClient.put<{ success: boolean; data: CampaignDetail; message?: string }>(
-        `/campaigns/${id}`,
-        formData,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-        }
-      )
-
-      console.log('✅ [CampaignService] updateCampaign: Success', {
-        campaignId: id,
-        responseStatus: response.data.success,
-      })
-
-      return response.data.data
-    } catch (error: any) {
-      console.error('❌ [CampaignService] updateCampaign: Failed', {
-        campaignId: id,
-        error: error.message,
-        status: error.response?.status,
-        data: error.response?.data,
-      })
-
-      // Handle specific error cases
-      if (error.response?.status === 409) {
-        throw new Error(error.response?.data?.message || 'Cannot edit campaign in this status')
-      }
-
-      if (error.response?.status === 422) {
-        const validationErrors = error.response?.data?.validationErrors
-        if (validationErrors && Array.isArray(validationErrors)) {
-          throw new Error(validationErrors.map((e: any) => `${e.field}: ${e.message}`).join(', '))
-        }
-        throw new Error(error.response?.data?.message || 'Validation failed')
-      }
-
-      throw error
+    const form = new FormData()
+    if (data.title) form.append('title', data.title)
+    if (data.description) form.append('description', data.description)
+    if (data.category) {
+      form.append('category', data.category)
+      // Already a need type when it was never picked from the list
+      form.append('need_type', data.category.includes('_') ? data.category : CampaignService.mapCategoryToNeedType(data.category))
     }
+    if (data.tags) form.append('tags', data.tags.join(','))
+    if (data.location !== undefined) form.append('location', JSON.stringify({ address: data.location, city: '', state: '', country: '' }))
+    if (data.days) form.append('duration_days', String(data.days))
+    if (data.goals) form.append('goals', JSON.stringify(data.goals))
+    if (data.paymentMethods) form.append('payment_methods', JSON.stringify(withPrimary(data.paymentMethods.map(toBackendPayment))))
+    if (imageFile && imageFile.size > 0) form.append('image', imageFile)
+
+    const response = await apiClient.put<{ data: CampaignDetail }>(`/campaigns/${id}`, form)
+    return response.data.data
   }
 
   /**
@@ -1489,12 +1220,12 @@ class CampaignService {
   }
 
   /**
-   * Increase campaign goal amount
+   * Raise the donation goal. Takes cents, like every amount here; the API wants dollars.
    */
-  async increaseGoal(id: string, newGoalAmount: number): Promise<CampaignDetail> {
+  async increaseGoal(id: string, cents: number): Promise<CampaignDetail> {
     try {
       const response = await apiClient.post<{ success: boolean; data: CampaignDetail }>(`/campaigns/${id}/increase-goal`, {
-        newGoalAmount,
+        newGoalAmount: cents / 100,
       })
       return response.data.data
     } catch (error: any) {
@@ -1517,24 +1248,14 @@ class CampaignService {
   }
 
   /**
-   * Request budget reload for sharing campaigns
+   * Add to what the creator promises to pay sharers. Nothing is charged, so this
+   * raises the total straight away; the backend works out what's left.
    */
-  async requestBudgetReload(
-    campaignId: string,
-    amount: number
-  ): Promise<{ requestId: string; status: string }> {
-    try {
-      const response = await apiClient.post<{ requestId: string; status: string }>(
-        `/campaigns/${campaignId}/budget-reload`,
-        {
-          amount: Math.round(amount * 100), // Convert to cents
-        }
-      )
-      return response.data
-    } catch (error: any) {
-      console.error('Failed to request budget reload:', error)
-      throw error
-    }
+  async addToShareBudget(campaignId: string, amountCents: number): Promise<void> {
+    const { data } = await apiClient.get<{ totalBudget: number }>(`/campaigns/${campaignId}/share-budget`)
+    await apiClient.put(`/campaigns/${campaignId}/share-budget`, {
+      total_budget_dollars: ((data.totalBudget || 0) + amountCents) / 100,
+    })
   }
 
   /**

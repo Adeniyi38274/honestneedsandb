@@ -12,10 +12,9 @@ interface StyledCardProps {
 const StyledCard = styled.div<StyledCardProps>`
   background-color: ${COLORS.SURFACE};
   border: 1px solid ${COLORS.BORDER};
-  border-radius: ${BORDER_RADIUS.LG};
-  box-shadow: ${SHADOWS.SM};
+  border-radius: ${BORDER_RADIUS.XL};
   overflow: hidden;
-  transition: all ${TRANSITIONS.BASE};
+  transition: transform ${TRANSITIONS.SLOW}, box-shadow ${TRANSITIONS.SLOW};
 
   ${props =>
     props.$clickable &&
@@ -28,8 +27,7 @@ const StyledCard = styled.div<StyledCardProps>`
     `
     &:hover {
       box-shadow: ${SHADOWS.LG};
-      transform: translateY(-2px);
-      border-color: ${COLORS.PRIMARY_LIGHT};
+      transform: perspective(1200px) translateY(-6px) rotateX(3deg);
     }
   `}
 `

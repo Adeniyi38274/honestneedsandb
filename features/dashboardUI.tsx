@@ -1,58 +1,19 @@
 'use client'
 
 /**
- * Dashboard Design System — shared UI kit.
- *
- * Mirrors the visual language of the creator `/dashboard` (warm-amber accent,
- * cream canvas, Syne / DM Sans / DM Mono type, white cards with a soft blue
- * hover glow, fade-up motion). Used by the Rewards / Gamification hub and the
- * Giveaways / Sweepstakes pages so they all match the dashboard look.
- *
- * It is intentionally a drop-in superset of the primitives the rewards &
- * giveaway pages previously imported from `@/features/business/ui`, so those
- * pages only need to switch the import path.
+ * Page kit behind the rewards, giveaways, business and volunteer screens.
+ * Colors and type come from styles/tokens.ts, so these screens follow the
+ * landing page.
  */
 
 import React from 'react'
-import styled, { keyframes, createGlobalStyle } from 'styled-components'
+import styled, { css, keyframes } from 'styled-components'
+import { brand, tk } from '@/styles/tokens'
 
-// ─── Design Tokens (shared with the creator dashboard) ─────────────────────────
+export { tk }
 
-export const tk = {
-  // Core ink palette
-  ink:        '#18171A',
-  inkLight:   '#242228',
-  inkMid:     '#302E35',
-  inkBorder:  '#3D3A44',
-  // Canvas
-  canvas:     '#F7F5F1',
-  canvasDeep: '#EEEBe5',
-  border:     '#E2DDD6',
-  // Type
-  white:      '#FFFFFF',
-  offWhite:   '#F0EDE8',
-  muted:      '#8C8790',
-  body:       '#4A4750',
-  heading:    '#18171A',
-  // Accent — warm amber
-  amber:      '#D4870A',
-  amberLight: '#FBF3E0',
-  amberMid:   '#F5C961',
-  amberDark:  '#A8680A',
-  // Status
-  green:      '#1A7A4A',
-  greenLight: '#E8F5EE',
-  red:        '#C0392B',
-  redLight:   '#FBE9E7',
-  blue:       '#1A5FA8',
-  blueLight:  '#E8F0FB',
-} as const
-
-// ─── Fonts / Global ────────────────────────────────────────────────────────────
-
-export const DashboardFonts = createGlobalStyle`
-  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,400&family=DM+Mono:wght@400;500&display=swap');
-`
+/** Kept for screens that still render it; fonts load once in app/layout.js. */
+export const DashboardFonts = () => null
 
 // ─── Animations ────────────────────────────────────────────────────────────────
 
@@ -75,88 +36,126 @@ const shimmer = keyframes`
 
 const PageShell = styled.div`
   width: 100%;
-  min-height: 100vh;
+  min-height: calc(100dvh - var(--header-h));
   background: ${tk.canvas};
-  font-family: 'DM Sans', sans-serif;
   color: ${tk.body};
-  -webkit-font-smoothing: antialiased;
 `
 
-/** Cream canvas page wrapper. Injects the dashboard webfonts once. */
+/** Page wrapper on the light paper canvas. */
 export function Page({ children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <>
-      <DashboardFonts />
       <PageShell {...rest}>{children}</PageShell>
     </>
   )
 }
 
 export const Container = styled.div`
-  max-width: 1180px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: clamp(1.5rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2rem) 4rem;
+  padding: clamp(28px, 4vw, 52px) clamp(16px, 4vw, 48px) 80px;
 `
 
-// ─── Hero / Page Header ────────────────────────────────────────────────────────
+// ─── Page header ───────────────────────────────────────────────────────────────
+// Two sheets lean beside the title. They fan out on arrival and fold flat as
+// the header scrolls away.
+
+const deal = keyframes`from { opacity: 0; transform: perspective(900px) rotateY(-70deg) rotateZ(0deg); }`
+const lieDown = keyframes`to { rotate: x 62deg; translate: 0 40px; }`
 
 export const Hero = styled.section`
-  background: rgba(247, 245, 241, 0.92);
-  backdrop-filter: blur(12px);
-  border-bottom: 2px solid ${tk.blue};
-  padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1rem, 3vw, 2rem) clamp(1.5rem, 3vw, 2rem);
-  text-align: left;
-  animation: ${fadeUp} 0.4s ease both;
+  position: relative;
+  overflow: hidden;
+  background: ${tk.white};
+  padding: clamp(36px, 6vw, 84px) max(clamp(16px, 4vw, 48px), calc(50% - 572px));
 
-  > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
+  > * { position: relative; z-index: 1; }
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    top: 50%;
+    width: clamp(120px, 13vw, 180px);
+    aspect-ratio: 3 / 4;
+    margin-top: calc(clamp(120px, 13vw, 180px) * -0.62);
+    border-radius: 18px;
+    transform-origin: 50% 100%;
+  }
+  &::before {
+    right: max(clamp(110px, 14vw, 210px), calc(50% - 440px));
+    background: ${brand.mist};
+    transform: perspective(900px) rotateY(-24deg) rotateZ(-8deg);
+  }
+  &::after {
+    right: max(28px, calc(50% - 572px));
+    background: ${brand.gold};
+    transform: perspective(900px) rotateY(-24deg) rotateZ(6deg);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &::before { animation: ${deal} 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+    &::after { animation: ${deal} 0.8s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+
+    @supports (animation-timeline: view()) {
+      &::before,
+      &::after {
+        animation-name: ${deal}, ${lieDown};
+        animation-duration: 0.8s, auto;
+        animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1), linear;
+        animation-fill-mode: backwards, forwards;
+        animation-timeline: auto, view();
+        animation-range: normal, exit 0% exit 100%;
+      }
+    }
+  }
+
+  @media (max-width: 900px) {
+    background: ${brand.mist};
+    border-radius: 0 0 26px 26px;
+    padding-right: 96px;
+    &::before { display: none; }
+    &::after { top: auto; bottom: -34px; right: -26px; width: 104px; margin: 0; }
+  }
 `
 
 export const HeroTitle = styled.h1`
-  font-family: 'Syne', sans-serif;
-  font-size: clamp(1.6rem, 3.4vw, 2.25rem);
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  line-height: 1.1;
-  margin: 0 0 0.5rem 0;
-  background: linear-gradient(135deg, ${tk.heading} 0%, ${tk.blue} 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  margin: 0 0 14px;
+  max-width: 13em;
+  font-size: clamp(2.25rem, 5vw, 4rem);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  color: ${tk.heading};
 `
 
 export const HeroSubtitle = styled.p`
-  font-size: clamp(0.9rem, 1.6vw, 1.05rem);
-  color: ${tk.body};
-  max-width: 680px;
+  max-width: 1144px;
   margin: 0;
+  font-size: clamp(1.0625rem, 1.5vw, 1.1875rem);
   line-height: 1.55;
+  color: ${brand.soft};
+
+  @media (min-width: 901px) { padding-right: 46%; }
 `
 
 // ─── Section Title ─────────────────────────────────────────────────────────────
 
 export const SectionTitle = styled.h2`
-  font-family: 'Syne', sans-serif;
-  font-size: 1.15rem;
-  font-weight: 700;
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.375rem, 2.2vw, 1.75rem);
+  letter-spacing: -0.03em;
   color: ${tk.heading};
-  margin: 0 0 1.25rem 0;
-  letter-spacing: -0.2px;
 `
 
 // ─── Card ──────────────────────────────────────────────────────────────────────
 
 export const Card = styled.div`
   background: ${tk.white};
-  border: 1px solid ${tk.border};
-  border-radius: 14px;
-  padding: 1.5rem;
-  animation: ${fadeUp} 0.5s ease both;
-  transition: border-color 200ms, box-shadow 200ms;
-
-  &:hover {
-    border-color: ${tk.blue};
-    box-shadow: 0 2px 8px rgba(26, 95, 168, 0.08);
-  }
+  border-radius: 18px;
+  padding: clamp(18px, 2.4vw, 26px);
+  box-shadow: 0 0 0 1px ${tk.border};
+  animation: ${fadeUp} 0.5s ease backwards;
 `
 
 // ─── Layout helpers ────────────────────────────────────────────────────────────
@@ -181,59 +180,45 @@ export const Row = styled.div<{ $gap?: number; $wrap?: boolean }>`
 
 // ─── Form controls ─────────────────────────────────────────────────────────────
 
-export const Input = styled.input`
-  width: 100%;
-  padding: 0.6rem 0.875rem;
-  border: 1px solid ${tk.border};
+const control = css`
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1.5px solid #c6d1c9;
   border-radius: 10px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: ${tk.heading};
   background: ${tk.white};
   transition: border-color 140ms, box-shadow 140ms;
   &::placeholder { color: ${tk.muted}; }
-  &:focus {
+  &:focus-visible {
     outline: none;
-    border-color: ${tk.amber};
-    box-shadow: 0 0 0 3px ${tk.amberLight};
+    border-color: ${tk.blue};
+    box-shadow: 0 0 0 3px rgba(11, 94, 63, 0.25);
   }
+`
+
+export const Input = styled.input`
+  ${control}
+  width: 100%;
 `
 
 export const Textarea = styled.textarea`
+  ${control}
   width: 100%;
-  padding: 0.6rem 0.875rem;
-  border: 1px solid ${tk.border};
-  border-radius: 10px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.9rem;
-  color: ${tk.heading};
-  background: ${tk.white};
+  min-height: 112px;
   resize: vertical;
-  min-height: 96px;
-  transition: border-color 140ms, box-shadow 140ms;
-  &:focus {
-    outline: none;
-    border-color: ${tk.amber};
-    box-shadow: 0 0 0 3px ${tk.amberLight};
-  }
 `
 
 export const Select = styled.select`
-  padding: 0.6rem 0.875rem;
-  border: 1px solid ${tk.border};
-  border-radius: 10px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 0.9rem;
-  color: ${tk.heading};
-  background: ${tk.white};
+  ${control}
+  width: auto;
+  max-width: 100%;
   cursor: pointer;
-  transition: border-color 140ms;
-  &:focus { outline: none; border-color: ${tk.amber}; }
 `
 
 export const Label = styled.label`
   display: block;
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 600;
   color: ${tk.heading};
   margin-bottom: 0.4rem;
@@ -245,41 +230,32 @@ export const Field = styled.div`
 
 // ─── Button ────────────────────────────────────────────────────────────────────
 
+const BUTTON_LOOK = {
+  primary: `background: ${tk.blue}; color: ${tk.white}; &:hover:not(:disabled) { background: ${tk.blueDark}; }`,
+  outline: `background: transparent; color: ${tk.heading}; box-shadow: inset 0 0 0 2px #c6d1c9; &:hover:not(:disabled) { box-shadow: inset 0 0 0 2px ${tk.blue}; }`,
+  danger: `background: ${tk.red}; color: ${tk.white}; &:hover:not(:disabled) { background: ${brand.redDeep}; }`,
+  ghost: `background: transparent; color: ${tk.blue}; &:hover:not(:disabled) { background: ${tk.blueLight}; }`,
+}
+
 export const Button = styled.button<{ $variant?: 'primary' | 'outline' | 'danger' | 'ghost' }>`
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.6rem 1.125rem;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 0;
   border-radius: 10px;
-  font-family: 'Syne', sans-serif;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 140ms;
-  border: 1px solid transparent;
+  font-size: 1rem;
+  font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s, box-shadow 0.2s, transform 0.15s;
 
-  ${(p) =>
-    p.$variant === 'outline'
-      ? `background: ${tk.white}; color: ${tk.body}; border-color: ${tk.border};`
-      : p.$variant === 'danger'
-        ? `background: ${tk.red}; color: ${tk.white};`
-        : p.$variant === 'ghost'
-          ? `background: transparent; color: ${tk.muted};`
-          : `background: ${tk.blue}; color: ${tk.white};`}
+  ${(p) => BUTTON_LOOK[p.$variant ?? 'primary']}
 
-  &:hover:not(:disabled) {
-    ${(p) =>
-      p.$variant === 'outline'
-        ? `background: ${tk.canvasDeep};`
-        : p.$variant === 'ghost'
-          ? `background: ${tk.canvasDeep}; color: ${tk.heading};`
-          : p.$variant === 'danger'
-            ? `filter: brightness(0.94);`
-            : `background: #0D4A8C;`}
-  }
-  &:disabled { opacity: 0.5; cursor: not-allowed; }
+  &:active:not(:disabled) { transform: scale(0.98); }
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
 `
 
 // ─── Badge ─────────────────────────────────────────────────────────────────────
@@ -288,13 +264,11 @@ export const Badge = styled.span<{ $tone?: 'success' | 'warning' | 'error' | 'in
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 10px;
-  border-radius: 100px;
-  font-family: 'DM Mono', monospace;
-  font-size: 0.65rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
   ${(p) => {
     const map = {
       success: `background:${tk.greenLight};color:${tk.green};`,
@@ -311,7 +285,7 @@ export const Badge = styled.span<{ $tone?: 'success' | 'warning' | 'error' | 'in
 
 export const Muted = styled.p`
   color: ${tk.muted};
-  font-size: 0.875rem;
+  font-size: 1rem;
   line-height: 1.55;
   margin: 0;
 `
@@ -321,24 +295,24 @@ export const Empty = styled.div`
   text-align: center;
   padding: 4rem 2rem;
   background: ${tk.white};
-  border: 1.5px dashed ${tk.border};
-  border-radius: 16px;
+  border-radius: 18px;
   color: ${tk.muted};
-  font-size: 0.9rem;
+  font-size: 1.0625rem;
 `
 
 export const StatValue = styled.div`
-  font-family: 'Syne', sans-serif;
-  font-size: 1.875rem;
-  font-weight: 800;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
   color: ${tk.heading};
   line-height: 1;
 `
 
 export const StatLabel = styled.div`
-  font-size: 0.78rem;
+  font-size: 1rem;
   color: ${tk.muted};
-  margin-top: 0.375rem;
+  margin-top: 0.5rem;
 `
 
 // ─── Skeleton ──────────────────────────────────────────────────────────────────

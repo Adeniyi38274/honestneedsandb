@@ -4,7 +4,7 @@ import PolicyLayout from '@/components/layout/PolicyLayout';
 
 export default function TermsOfService() {
   return (
-    <PolicyLayout title="Terms of Service" lastUpdated="May 2026">
+    <PolicyLayout title="Terms of Service" lastUpdated="December 2026">
       <h2>1. Acceptance of Terms</h2>
       <p>
         By accessing or using Honest Need (honestneed.com), you agree to be bound by these Terms of Service and all applicable laws. If you do not agree, do not use this platform.
@@ -17,9 +17,11 @@ export default function TermsOfService() {
 
       <h2>3. Platform Fees</h2>
       <ul>
-        <li>Campaign creation: $20 per campaign</li>
-        <li>Platform commission: 20% on share reward budgets and applicable transactions</li>
-        <li>Withdrawal fee: 7% on fund withdrawals</li>
+        <li>Starting a campaign: free</li>
+        <li>Donations: no platform fee</li>
+        <li>Standard campaign (optional upgrade): $20 per campaign for 30 days of extra reach. It doesn’t renew.</li>
+        <li>Share reward budgets and withdrawals: no platform fee</li>
+        <li>Sponsorships: Honest Need keeps 20% of each payment</li>
         <li>All fees are non-refundable unless otherwise stated in our Refund Policy</li>
       </ul>
 
@@ -30,7 +32,7 @@ export default function TermsOfService() {
 
       <h2>5. Payment Terms</h2>
       <p>
-        Honest Need does not hold or process peer-to-peer donations. Campaign creation fees are processed via Stripe. Users are responsible for completing their own payment transactions via chosen third-party apps.
+        Honest Need does not hold or process peer-to-peer donations. Fees for optional campaign upgrades are processed via Stripe. Users are responsible for completing their own payment transactions via chosen third-party apps.
       </p>
 
       <h2>6. Prohibited Activities</h2>

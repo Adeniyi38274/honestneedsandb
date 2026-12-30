@@ -2,8 +2,8 @@
  * Persona identity verification service — frontend wrapper.
  *
  * Every call goes through apiClient so token refresh is centralized.
- * The Persona SDK itself is NOT imported here — it is dynamically loaded
- * by `app/verify/persona/page.tsx` so it stays out of the main bundle.
+ * The check itself happens on Persona's own site, opened from
+ * `app/verify/persona/page.tsx`, so no Persona code ships with this app.
  */
 
 import { apiClient } from '@/lib/api'
@@ -45,7 +45,7 @@ export interface MyInquiryResponse {
 
 export async function startPersonaInquiry(metadata: Record<string, unknown> = {}): Promise<StartInquiryResponse> {
   const res = await apiClient.post<{ success: boolean; data: StartInquiryResponse }>(
-    '/api/verification/persona/start',
+    '/verification/persona/start',
     { metadata }
   )
   return res.data.data
@@ -53,7 +53,7 @@ export async function startPersonaInquiry(metadata: Record<string, unknown> = {}
 
 export async function getMyPersonaInquiry(): Promise<MyInquiryResponse | null> {
   const res = await apiClient.get<{ success: boolean; data: MyInquiryResponse | null }>(
-    '/api/verification/persona/me'
+    '/verification/persona/me'
   )
   return res.data.data
 }

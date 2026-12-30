@@ -1,18 +1,21 @@
-'use client'
-
-import React from 'react'
+import type { Metadata } from 'next'
+import type { ReactNode } from 'react'
+import s from '@/components/account/account.module.css'
+import SettingsNav from '@/components/account/SettingsNav'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 
-/**
- * H-1: Payment/payout-method management is user-scoped, not creator-scoped —
- * sharers need a payout method just as much as creators do (it's where creators
- * send their share-to-earn rewards). So this route allows ANY authenticated user,
- * unlike the creator-only (creator) group it used to live under.
- */
-export default function SettingsLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  return <ProtectedRoute>{children}</ProtectedRoute>
+export const metadata: Metadata = { title: 'Settings', robots: { index: false } }
+
+/** Open to every member: people who share campaigns need a payout method as much as creators do. */
+export default function SettingsLayout({ children }: { children: ReactNode }) {
+  return (
+    <ProtectedRoute>
+      <div className={s.page} data-quiet="">
+        <div className={`${s.wrap} ${s.settings}`}>
+          <SettingsNav />
+          {children}
+        </div>
+      </div>
+    </ProtectedRoute>
+  )
 }

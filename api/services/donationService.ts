@@ -5,16 +5,6 @@ import { apiClient } from '@/lib/api'
  * Handles all donation-related API calls
  */
 
-// Canonical donation fee rate (F-9) — mirrors backend feeEngine.DONATION_FEE_RATE.
-export const DONATION_FEE_RATE = 0.05
-export const DONATION_FEE_PERCENT = Math.round(DONATION_FEE_RATE * 100)
-
-export interface DonationAmount {
-  gross: number // user's input (cents)
-  platformFee: number // DONATION_FEE_RATE of gross (cents)
-  net: number // gross - fee (cents)
-}
-
 export interface PaymentMethodDetails {
   type: 'venmo' | 'paypal' | 'cashapp' | 'bank' | 'crypto' | 'other'
   [key: string]: string
@@ -25,7 +15,11 @@ export interface CreateDonationRequest {
   amount: number // cents
   paymentMethod: string // just the type: 'venmo' | 'paypal' | etc
   screenshotProof?: File | string // File object or undefined
-  referralCode?: string // ✅ ADDED: Optional referral code for share conversions
+  referralCode?: string // Credits the person whose link brought the donor here
+  /** The same key sent twice records one gift, not two. */
+  idempotencyKey?: string
+  /** They've told us the money is already on its way. */
+  sent?: boolean
 }
 
 export interface RefundRequest {
@@ -42,7 +36,6 @@ export interface Donation {
   campaignId: string
   campaignTitle: string
   donorId: string
-  donorEmail: string
   donorName: string
   amount: number // cents (gross)
   platformFee: number // cents
@@ -83,7 +76,6 @@ export interface PendingDonation {
   transaction_id: string
   _id: string
   donor_name: string
-  donor_email: string | null
   amount_dollars: string
   amount_cents: number
   net_amount_cents: number
@@ -119,22 +111,6 @@ export interface CampaignDonationMetrics {
 
 class DonationService {
   /**
-   * Calculate donation amounts with platform fee
-   * @param gross User's input amount in cents
-   * @returns Object with gross, fee, and net amounts
-   */
-  calculateFee(gross: number): DonationAmount {
-    const platformFee = Math.round(gross * DONATION_FEE_RATE)
-    const net = gross - platformFee
-
-    return {
-      gross,
-      platformFee,
-      net,
-    }
-  }
-
-  /**
    * Create a new donation
    */
   async createDonation(data: CreateDonationRequest): Promise<Donation> {
@@ -149,6 +125,8 @@ class DonationService {
     if (data.referralCode) {
       payload.referralCode = data.referralCode
     }
+    if (data.idempotencyKey) payload.idempotency_key = data.idempotencyKey
+    if (data.sent) payload.sent = true
 
     try {
       const response = await apiClient.post<Donation>(
@@ -164,7 +142,7 @@ class DonationService {
   /**
    * Get my donations
    */
-  async getMyDonations(page = 1, limit = 25): Promise<{
+  async getMyDonations(page = 1, limit = 25, status?: Donation['status']): Promise<{
     donations: Donation[]
     total: number
     pages: number
@@ -176,7 +154,7 @@ class DonationService {
         pagination: { page: number; limit: number; total: number; pages: number }
       }
     }>(`/donations`, {
-      params: { page, limit },
+      params: { page, limit, ...(status && { status }) },
     })
     const { donations, pagination } = response.data.data
     return {
@@ -434,7 +412,6 @@ export interface CampaignRefundRequest {
   transaction_id: string
   _id: string
   donor_name: string
-  donor_email: string | null
   amount_dollars: string
   amount_cents: number
   donation_status: string

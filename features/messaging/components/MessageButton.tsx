@@ -1,11 +1,11 @@
 'use client'
 
 import React from 'react'
-import styled from 'styled-components'
 import { useRouter } from 'next/navigation'
-import { MessageSquare, Loader2 } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 import { toast } from 'react-toastify'
-import { colors, typography, borderRadius, spacing } from '@/lib/theme'
+import { Button } from '@/components/ui/Button'
+import { getApiErrorMessage } from '@/lib/api'
 import { useAuthUserId, useIsAuthenticated } from '@/store/authStore'
 import { useStartConversation } from '@/api/hooks/useMessaging'
 import type { ConversationContext } from '@/types/messaging'
@@ -25,47 +25,7 @@ import type { ConversationContext } from '@/types/messaging'
 type Variant = 'primary' | 'outline' | 'subtle'
 type Size = 'sm' | 'md'
 
-const Btn = styled.button<{ $variant: Variant; $size: Size; $full?: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: ${spacing[2]};
-  width: ${({ $full }) => ($full ? '100%' : 'auto')};
-  padding: ${({ $size }) => ($size === 'sm' ? '8px 14px' : '10px 18px')};
-  font-family: inherit;
-  font-size: ${({ $size }) =>
-    $size === 'sm' ? typography.fontSize.sm : typography.fontSize.base};
-  font-weight: ${typography.fontWeight.semibold};
-  border-radius: ${borderRadius.md};
-  cursor: pointer;
-  transition: all 150ms ease;
-  white-space: nowrap;
-
-  background: ${({ $variant }) =>
-    $variant === 'primary' ? colors.primary : $variant === 'subtle' ? colors.background : colors.surface};
-  color: ${({ $variant }) => ($variant === 'primary' ? '#fff' : colors.primary)};
-  border: 1px solid
-    ${({ $variant }) => ($variant === 'primary' ? colors.primary : colors.border)};
-
-  &:hover:not(:disabled) {
-    background: ${({ $variant }) =>
-      $variant === 'primary' ? colors.primaryDark : 'rgba(99,102,241,0.06)'};
-    border-color: ${colors.primary};
-  }
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  svg.spin {
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-`
+const LOOK = { primary: 'primary', outline: 'outline', subtle: 'secondary' } as const
 
 interface MessageButtonProps {
   recipientId: string
@@ -105,11 +65,7 @@ export function MessageButton({
 
   const handleClick = () => {
     if (!isAuthenticated) {
-      toast.info('Please log in to send a message')
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('redirect_after_login', '/messages')
-      }
-      router.push('/login')
+      router.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`)
       return
     }
     if (isSelf) {
@@ -126,32 +82,27 @@ export function MessageButton({
       },
       {
         onSuccess: ({ conversation }) => {
-          router.push(`/messages?c=${conversation.conversation_id}`)
+          router.push(`/messages?c=${encodeURIComponent(conversation.conversation_id)}`)
         },
-        onError: () => {
-          toast.error('Could not start the conversation. Please try again.')
+        onError: (e) => {
+          toast.error(getApiErrorMessage(e, 'We couldn’t start that conversation. Try again.'))
         },
       }
     )
   }
 
   return (
-    <Btn
-      type="button"
+    <Button
       className={className}
-      $variant={variant}
-      $size={size}
-      $full={fullWidth}
+      variant={LOOK[variant]}
+      size={size === 'sm' ? 'md' : 'lg'}
+      fullWidth={fullWidth}
+      icon={MessageSquare}
+      isLoading={startConversation.isPending}
       onClick={handleClick}
-      disabled={startConversation.isPending}
-      aria-label={recipientName ? `Message ${recipientName}` : label}
+      aria-label={recipientName ? `Message ${recipientName}` : undefined}
     >
-      {startConversation.isPending ? (
-        <Loader2 size={size === 'sm' ? 16 : 18} className="spin" />
-      ) : (
-        <MessageSquare size={size === 'sm' ? 16 : 18} />
-      )}
       {label}
-    </Btn>
+    </Button>
   )
 }

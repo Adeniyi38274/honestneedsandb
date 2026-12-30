@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { LoadingSpinner } from './LoadingSpinner'
+import { PageLoader } from './StatePage'
 import { useAuthStore, User } from '@/store/authStore'
 
 export interface ProtectedRouteProps {
@@ -47,7 +47,8 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
           if (user && allowedRoles.includes(user.role)) {
             setIsAuthorized(true)
           } else {
-            // User doesn't have required role, redirect to unauthorized
+            // Signed in, but this area is for another role.
+            setIsAuthorized(false)
             router.push('/unauthorized')
           }
         } else {
@@ -55,7 +56,8 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
           setIsAuthorized(true)
         }
       } else {
-        // Not authenticated yet
+        // Signed out, or signed out while the page was open.
+        setIsAuthorized(false)
         const currentPath = window.location.pathname + window.location.search
         localStorage.setItem('redirect_after_login', currentPath)
         router.push('/login')
@@ -72,9 +74,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
 
   if (isLoading) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
-        <LoadingSpinner size="lg" />
-      </div>
+      <PageLoader />
     )
   }
 

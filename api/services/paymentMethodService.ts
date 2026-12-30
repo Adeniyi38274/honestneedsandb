@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api'
-import { PaymentMethod } from '@/components/campaign/AddPaymentMethodForm'
+import type { PaymentMethod } from '@/types/paymentMethod'
 
 interface ApiResponse<T> {
   success: boolean
@@ -148,7 +148,7 @@ export const paymentMethodService = {
         return {
           ...basePayload,
           mobile_number: method.mobile_number,
-          mobile_provider: method.mobile_provider,
+          mobile_money_provider: method.mobile_provider || undefined,
         }
 
       case 'stripe':
@@ -218,9 +218,7 @@ export const paymentMethodService = {
    */
   async setPrimaryPaymentMethod(id: string): Promise<ApiResponse<PaymentMethod>> {
     try {
-      const response = await apiClient.patch(
-        `/payment-methods/${id}/set-primary`
-      )
+      const response = await apiClient.patch(`/payment-methods/${id}`, { set_primary: true })
       // Backend returns { success, data: { payment_method: {...} } }
       const paymentMethod = response.data.data?.payment_method || response.data.data
       // Map to frontend interface

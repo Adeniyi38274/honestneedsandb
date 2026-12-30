@@ -49,6 +49,10 @@ export interface Conversation {
   archived: boolean
   muted: boolean
   is_blocked: boolean
+  /** This person set the block (rather than the other one). */
+  blocked_by_me?: boolean
+  /** The other account is closed or suspended. */
+  unavailable?: boolean
   created_at: string
   updated_at: string
 }
@@ -245,6 +249,14 @@ export interface NewMessageFrame {
   context_type: ConversationContext
   campaign_id: string | null
   created_at: string
+}
+
+export interface MessageChangedFrame {
+  conversation_id: string
+  message_id: string
+  body?: string
+  edited?: boolean
+  deleted?: boolean
 }
 
 export interface MessagesReadFrame {

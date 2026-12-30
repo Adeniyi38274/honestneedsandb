@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/store/authStore'
 import { refreshAccessToken } from '@/lib/api'
+import { authService } from '@/api/services/authService'
 
 /**
  * Decode a JWT and report whether it is expired (or unreadable).
@@ -92,6 +93,14 @@ export const useAuthHydration = () => {
         })
         .catch(() => {})
     }
+
+    // Catch up with the server: someone may have been given another role, or
+    // logged out from elsewhere, since this device last asked.
+    authService.whoAmI().then((account) => {
+      if (cancelled || localStorage.getItem('auth_token') === null) return
+      if (account === 'ended') clearAuth()
+      else if (account) useAuthStore.getState().updateUser(account)
+    })
 
     return () => {
       cancelled = true

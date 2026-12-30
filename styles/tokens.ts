@@ -1,64 +1,144 @@
 /**
- * Design System Tokens
- * Exported constants for use in styled-components and JavaScript
+ * Honest Need design tokens. This file is the single source of color and type
+ * for the app; every other theme file derives from it. The same values are
+ * mirrored as CSS variables in styles/globals.css.
+ *
+ * White carries the page. Each color has one job:
+ *   green  main actions, links, focus, selected items
+ *   gold   earning, rewards, highlights, things waiting (always with ink text)
+ *   ink    text and dark panels
+ *   red    errors and deleting only
  */
+export const brand = {
+  green: '#0B5E3F',
+  greenDeep: '#074029',
+  greenSoft: '#3E8F6E',
+  mist: '#E3EFE7',
+
+  gold: '#FFC233',
+  goldBright: '#FFD367',
+  goldLight: '#FFF4D6',
+  goldInk: '#7A5200',
+
+  ink: '#15201A',
+  inkLight: '#1E2B24',
+  inkMid: '#2A3930',
+  inkBorder: '#3A4A41',
+  body: '#3D4A42',
+  soft: '#4D5A52',
+  muted: '#5F6E65',
+  mutedOnInk: '#A9B8AF',
+
+  white: '#FFFFFF',
+  paper: '#F4F7F3',
+  paperDeep: '#E6ECE6',
+  line: '#D9E1DB',
+  offWhite: '#EDF3EE',
+
+  success: '#16794A',
+  successLight: '#DFF2E6',
+  red: '#B3261E',
+  redDeep: '#8C1D17',
+  redLight: '#FBE9E7',
+} as const
+
+/** Fonts are loaded once in app/layout.js. */
+export const fonts = {
+  display: "var(--font-display), 'Segoe UI', sans-serif",
+  text: "var(--font-text), 'Segoe UI', sans-serif",
+} as const
+
+/** Ordered chart colors: told apart by lightness as well as hue. */
+export const chartColors = ['#0B5E3F', '#FFC233', '#7DB89C', '#15201A', '#C2703D', '#A9B8AF'] as const
+
+/**
+ * Role names used by the dashboard-style screens. The names are historical:
+ * `blue` is the main action color and `amber` is the highlight.
+ */
+export const tk = {
+  ink: brand.ink,
+  inkLight: brand.inkLight,
+  inkMid: brand.inkMid,
+  inkBorder: brand.inkBorder,
+  mutedOnInk: brand.mutedOnInk,
+  canvas: brand.paper,
+  canvasDeep: brand.paperDeep,
+  border: brand.line,
+  white: brand.white,
+  offWhite: brand.offWhite,
+  muted: brand.muted,
+  body: brand.body,
+  heading: brand.ink,
+  amber: brand.gold,
+  amberLight: brand.goldLight,
+  amberMid: brand.goldBright,
+  amberDark: brand.goldInk,
+  green: brand.success,
+  greenLight: brand.successLight,
+  red: brand.red,
+  redLight: brand.redLight,
+  blue: brand.green,
+  blueDark: brand.greenDeep,
+  blueLight: brand.mist,
+} as const
 
 /* Colors */
 export const COLORS = {
-  PRIMARY: '#6366F1',
-  PRIMARY_LIGHT: '#818CF8',
-  PRIMARY_DARK: '#4F46E5',
-  PRIMARY_BG: '#FEF3C7',
+  PRIMARY: brand.green,
+  PRIMARY_LIGHT: brand.greenSoft,
+  PRIMARY_DARK: brand.greenDeep,
+  PRIMARY_BG: brand.mist,
 
-  SECONDARY: '#F43F5E',
-  SECONDARY_LIGHT: '#FB7185',
-  SECONDARY_DARK: '#E11D48',
-  SECONDARY_BG: '#FFE4E6',
+  SECONDARY: brand.ink,
+  SECONDARY_LIGHT: brand.inkMid,
+  SECONDARY_DARK: brand.inkLight,
+  SECONDARY_BG: brand.paperDeep,
 
-  ACCENT: '#F59E0B',
-  ACCENT_LIGHT: '#FBBF24',
-  ACCENT_DARK: '#D97706',
-  ACCENT_BG: '#FEF3C7',
+  ACCENT: brand.gold,
+  ACCENT_LIGHT: brand.goldBright,
+  ACCENT_DARK: brand.goldInk,
+  ACCENT_BG: brand.goldLight,
 
-  SUCCESS: '#10B981',
-  SUCCESS_LIGHT: '#6EE7B7',
-  SUCCESS_DARK: '#059669',
-  SUCCESS_BG: '#ECFDF5',
+  SUCCESS: brand.success,
+  SUCCESS_LIGHT: '#9FD3B5',
+  SUCCESS_DARK: '#0F5C37',
+  SUCCESS_BG: brand.successLight,
 
-  ERROR: '#EF4444',
-  ERROR_LIGHT: '#FCA5A5',
-  ERROR_DARK: '#DC2626',
-  ERROR_BG: '#FEF2F2',
+  ERROR: brand.red,
+  ERROR_LIGHT: '#EDB4AF',
+  ERROR_DARK: brand.redDeep,
+  ERROR_BG: brand.redLight,
 
-  WARNING: '#F59E0B',
-  WARNING_LIGHT: '#FBBF24',
-  WARNING_DARK: '#D97706',
-  WARNING_BG: '#FEF3C7',
+  WARNING: brand.goldInk,
+  WARNING_LIGHT: '#F2D48A',
+  WARNING_DARK: '#5E3F00',
+  WARNING_BG: brand.goldLight,
 
-  INFO: '#3B82F6',
-  INFO_LIGHT: '#93C5FD',
-  INFO_DARK: '#1D4ED8',
-  INFO_BG: '#EFF6FF',
+  INFO: brand.green,
+  INFO_LIGHT: '#B5D3C3',
+  INFO_DARK: brand.greenDeep,
+  INFO_BG: brand.mist,
 
-  BG: '#F7F5F1',
-  SURFACE: '#FFFFFF',
-  TEXT: '#0F172A',
-  MUTED_TEXT: '#64748B',
-  MUTED: '#94A3B8',
-  BORDER: '#E2E8F0',
-  DIVIDER: '#CBD5E1',
-  DISABLED: '#F1F5F9',
+  BG: brand.paper,
+  BACKGROUND: brand.paper,
+  SURFACE: brand.white,
+  TEXT: brand.ink,
+  MUTED_TEXT: brand.muted,
+  MUTED: '#8A988F',
+  BORDER: brand.line,
+  DIVIDER: '#C6D1C9',
+  DISABLED: brand.paperDeep,
 
-  OVERLAY: 'rgba(15, 23, 42, 0.5)',
-  OVERLAY_LIGHT: 'rgba(15, 23, 42, 0.25)',
-  OVERLAY_DARK: 'rgba(15, 23, 42, 0.75)',
-};
+  OVERLAY: 'rgba(21, 32, 26, 0.55)',
+  OVERLAY_LIGHT: 'rgba(21, 32, 26, 0.25)',
+  OVERLAY_DARK: 'rgba(21, 32, 26, 0.78)',
+}
 
 /* Typography */
 export const TYPOGRAPHY = {
-  FONT_BODY:
-    '-apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif',
-  FONT_MONO: '"Courier New", monospace',
+  FONT_BODY: fonts.text,
+  FONT_DISPLAY: fonts.display,
+  FONT_MONO: fonts.text,
 
   SIZE_XS: '0.75rem',
   SIZE_SM: '0.875rem',
@@ -109,21 +189,21 @@ export const BORDER_RADIUS = {
   XS: '0.125rem',
   SM: '0.25rem',
   BASE: '0.375rem',
-  MD: '0.5rem',
-  LG: '0.75rem',
-  XL: '1rem',
+  MD: '0.625rem',
+  LG: '0.875rem',
+  XL: '1.25rem',
   FULL: '9999px',
 };
 
-/* Shadows */
+/* Shadows: tinted with ink and pulled under the object, like the landing page */
 export const SHADOWS = {
   NONE: 'none',
-  XS: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-  SM: '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)',
-  MD: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
-  LG: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-  XL: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-  FOCUS: '0 0 0 3px rgba(99, 102, 241, 0.5)',
+  XS: '0 1px 2px rgba(21, 32, 26, 0.05)',
+  SM: '0 1px 3px rgba(21, 32, 26, 0.08)',
+  MD: '0 14px 24px -16px rgba(21, 32, 26, 0.35)',
+  LG: '0 24px 40px -24px rgba(21, 32, 26, 0.42)',
+  XL: '0 34px 60px -30px rgba(21, 32, 26, 0.5)',
+  FOCUS: '0 0 0 3px rgba(11, 94, 63, 0.32)',
 };
 
 /* Breakpoints */
@@ -152,9 +232,9 @@ export const MEDIA_QUERIES = {
 
 /* Transitions */
 export const TRANSITIONS = {
-  FAST: '150ms ease-in-out',
-  BASE: '200ms ease-in-out',
-  SLOW: '300ms ease-in-out',
+  FAST: '150ms ease-out',
+  BASE: '200ms ease-out',
+  SLOW: '350ms cubic-bezier(0.2, 0.8, 0.2, 1)',
 };
 
 /* Size Variants */

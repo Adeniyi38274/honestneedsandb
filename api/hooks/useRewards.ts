@@ -1,6 +1,7 @@
 'use client'
 
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { getApiErrorMessage } from '@/lib/api'
 import { toast } from 'react-toastify'
 import { gamificationService } from '@/api/services/gamificationService'
 import type {
@@ -62,10 +63,11 @@ export function useStreakCheckIn() {
   return useMutation({
     mutationFn: () => gamificationService.checkInStreak(),
     onSuccess: (snap) => {
+      if (snap) qc.setQueryData([...rewardsKeys.all, 'streak'], snap)
       qc.invalidateQueries({ queryKey: rewardsKeys.progress() })
-      if (snap?.xp_awarded) toast.success(`🔥 ${snap.current}-day streak! +${snap.xp_awarded} XP`)
+      if (snap?.xp_awarded) toast.success(`${snap.current} ${snap.current === 1 ? 'day' : 'days'} in a row. You earned ${snap.xp_awarded} points.`)
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not check in.'),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e, 'We couldn’t count today. Try again.')),
   })
 }
 
@@ -203,9 +205,9 @@ export function useCreateTeam() {
     mutationFn: (payload: CreateTeamPayload) => gamificationService.createTeam(payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: rewardsKeys.all })
-      toast.success('Team created!')
+      toast.success('Your team is ready')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not create team.'),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e, 'Your team wasn’t created. Try again.')),
   })
 }
 
@@ -215,9 +217,9 @@ export function useJoinTeam() {
     mutationFn: (id: string) => gamificationService.joinTeam(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: rewardsKeys.all })
-      toast.success('You joined the team! 🎉')
+      toast.success('You’re on the team')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not join team.'),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e, 'You weren’t added to the team. Try again.')),
   })
 }
 
@@ -227,9 +229,9 @@ export function useLeaveTeam() {
     mutationFn: (id: string) => gamificationService.leaveTeam(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: rewardsKeys.all })
-      toast.info('You left the team.')
+      toast.info('You’ve left the team')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not leave team.'),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e, 'You’re still on the team. Try again.')),
   })
 }
 
@@ -278,11 +280,11 @@ export function useFindStop(idOrSlug: string) {
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: rewardsKeys.hunt(idOrSlug) })
       qc.invalidateQueries({ queryKey: rewardsKeys.progress() })
-      if (result.already_found) toast.info(`You already found "${result.stop}".`)
-      else if (result.hunt_completed) toast.success(`🏆 Hunt complete! +${result.xp_awarded} XP`)
-      else toast.success(`✅ Found "${result.stop}"! +${result.xp_awarded} XP`)
+      if (result.already_found) toast.info(`You’ve already found ${result.stop}`)
+      else if (result.hunt_completed) toast.success(`That was the last stop. You earned ${result.xp_awarded} points.`)
+      else toast.success(`You found ${result.stop} and earned ${result.xp_awarded} points`)
     },
-    onError: (e: Error) => toast.error(e.message || 'No stop matched.'),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e, 'That doesn’t match a stop on this hunt')),
   })
 }
 
@@ -302,9 +304,9 @@ export function useActivateMiracleMode() {
       gamificationService.activateMiracleMode(campaignId, { reason, duration_hours }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: rewardsKeys.all })
-      toast.success('✨ Miracle Mode activated!')
+      toast.success('Miracle Mode is on')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not activate Miracle Mode.'),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e, 'Miracle Mode didn’t turn on. Try again.')),
   })
 }
 
@@ -314,8 +316,8 @@ export function useDeactivateMiracleMode() {
     mutationFn: (campaignId: string) => gamificationService.deactivateMiracleMode(campaignId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: rewardsKeys.all })
-      toast.info('Miracle Mode deactivated.')
+      toast.info('Miracle Mode is off')
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not deactivate.'),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e, 'Miracle Mode is still on. Try again.')),
   })
 }

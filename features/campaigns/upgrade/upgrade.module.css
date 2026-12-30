@@ -1,0 +1,52 @@
+/* Turning on paid sharing: the card on the campaign page, its notices and its pop-up. */
+.card, .notice, .form { --mist: #e3efe7; --paper: #f4f7f3; --gold: #ffc233; --green: #0b5e3f; --ink: #15201a; --soft: #4d5a52; --display: var(--font-display), 'Segoe UI', sans-serif; color: var(--ink); font-size: 17px; line-height: 1.5; }
+.card :where(h3, p), .notice :where(p), .form :where(p, ul) { margin: 0; padding: 0; }
+
+.card { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 24px; padding: 28px; border-radius: 22px; background: var(--paper); }
+.card > div { display: grid; justify-items: start; gap: 14px; min-width: 0; }
+.card h3 { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.12; letter-spacing: -0.025em; text-wrap: balance; }
+.card h3 svg { margin-right: 8px; vertical-align: -3px; color: var(--green); }
+.waiting { height: 150px; border-radius: 22px; background: #f4f7f3; animation: breathe 1.3s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: 0.45; } }
+
+/* One page handing itself on to three others */
+.spread { position: relative; justify-self: center; width: 78px; height: 104px; transform-style: preserve-3d; transform: perspective(700px) rotateX(48deg) rotateZ(-32deg); }
+.spread i { position: absolute; inset: 0; border-radius: 9px; background: var(--mist); box-shadow: -8px 12px 14px -8px rgba(21, 32, 26, 0.3); transition: transform 0.6s var(--ease-out); }
+.spread i:nth-child(1) { transform: translate3d(22px, 20px, 0); }
+.spread i:nth-child(2) { background: #fff; transform: translate3d(8px, 8px, 18px); }
+.spread i:nth-child(3) { background: var(--gold); transform: translate3d(-8px, -6px, 38px); }
+.card:hover .spread i:nth-child(1) { transform: translate3d(38px, 30px, 0); }
+.card:hover .spread i:nth-child(3) { transform: translate3d(-20px, -14px, 54px); }
+
+.notice { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; padding: 18px 20px; border-radius: 16px; background: var(--mist); }
+.notice[data-stop] { background: #fff1cf; }
+.notice > svg { margin-top: 1px; color: var(--green); }
+.notice[data-stop] > svg { color: #7a5200; }
+.notice strong { display: block; font-weight: 600; }
+.notice a { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 600; text-underline-offset: 4px; }
+
+.form { display: grid; gap: 22px; }
+.form ul { display: grid; gap: 10px; list-style: none; }
+.form li { position: relative; padding-left: 24px; }
+.form li::before { content: ''; position: absolute; left: 0; top: 8px; width: 10px; height: 10px; border-radius: 3px; background: var(--gold); }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: start; gap: 16px; }
+
+/* The budget as tiles: one for each reward it pays for */
+.pays { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: center; gap: 8px 24px; padding: 18px 22px; border-radius: 18px; background: var(--paper); }
+.tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; width: 122px; margin: 10px auto; transform-style: preserve-3d; transform: perspective(700px) rotateX(52deg) rotateZ(-34deg); }
+.tiles i { aspect-ratio: 1; border-radius: 4px; background: #d5e2d9; transition: transform 0.45s calc(var(--i) * 14ms) var(--ease-out), background-color 0.3s calc(var(--i) * 14ms), box-shadow 0.45s calc(var(--i) * 14ms); }
+.tiles i[data-on] { background: var(--gold); transform: translateZ(14px); box-shadow: -5px 7px 5px -2px rgba(21, 32, 26, 0.26); }
+.pays strong { display: block; font-family: var(--display); font-size: 40px; font-weight: 600; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+
+.agree { display: flex; align-items: flex-start; gap: 14px; cursor: pointer; }
+.agree input { flex: none; width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--green); }
+.error { color: #b3261e; font-size: 16px; font-weight: 500; }
+
+@media (max-width: 560px) {
+  .card { grid-template-columns: minmax(0, 1fr); padding: 24px 22px; }
+  .card .spread { order: -1; margin: 6px 0 12px; }
+  .card button { width: 100%; }
+  .pays { grid-template-columns: 122px minmax(0, 1fr); padding: 14px 18px; }
+  .tiles { width: 92px; gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .waiting { animation: none; } .spread i, .tiles i { transition: none; } }

@@ -25,8 +25,8 @@ const PrayerCountDisplay = styled.div`
   align-items: center;
   gap: ${SPACING.XS};
   font-size: 0.875rem;
-  color: ${COLORS.TEXT_SECONDARY};
-  background-color: ${COLORS.BACKGROUND_SECONDARY};
+  color: ${COLORS.MUTED_TEXT};
+  background-color: ${COLORS.PRIMARY_BG};
   border-radius: 9999px;
   padding: ${SPACING.XS} ${SPACING.SM};
   font-weight: 500;

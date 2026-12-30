@@ -2,6 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
+import { homeRoute } from '@/lib/homeRoute'
 import { useAuthStore } from '@/store/authStore'
 import { apiClient } from '@/lib/api'
 import { toast } from 'react-toastify'
@@ -84,7 +85,7 @@ export const useLogin = () => {
         localStorage.removeItem('redirect_after_login')
         router.push(redirectUrl)
       } else {
-        router.push('/dashboard')
+        router.push(homeRoute(data.user.role))
       }
     },
     onError: (error: AxiosError) => {
@@ -111,7 +112,7 @@ export const useRegister = () => {
         // Auto-login after registration
         setAuth(data.user, data.token)
         toast.success('Account created successfully!')
-        router.push('/dashboard')
+        router.push(homeRoute(data.user.role))
       } else {
         // Need to login manually
         toast.success('Account created! Please login.')

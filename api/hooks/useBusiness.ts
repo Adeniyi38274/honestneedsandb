@@ -73,12 +73,16 @@ export function useUpdateBusinessProfile() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (payload: BusinessProfileUpdatePayload) => businessService.updateProfile(payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: businessKeys.ownProfile() }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: businessKeys.all }),
   })
 }
 
 export function useUploadBusinessAsset() {
   return useMutation({ mutationFn: (file: File) => businessService.uploadAsset(file) })
+}
+
+export function useUploadBusinessPaper() {
+  return useMutation({ mutationFn: (file: File) => businessService.uploadPaper(file) })
 }
 
 // ── BU-02: Directory ──────────────────────────────────────────────────────
@@ -125,6 +129,8 @@ export function useBusinessVerificationQueue(page = 1, limit = 20, status = 'pen
     queryKey: businessKeys.verificationQueue(page, status),
     queryFn: () => businessService.listVerificationQueue(page, limit, status),
     staleTime: 15 * 1000,
+    // Links to people's papers stop working after ten minutes.
+    refetchInterval: 8 * 60 * 1000,
   })
 }
 
@@ -175,6 +181,14 @@ export function useCreateOpportunity() {
       qc.invalidateQueries({ queryKey: businessKeys.opportunities })
       qc.invalidateQueries({ queryKey: businessKeys.analytics() })
     },
+  })
+}
+
+export function useUpdateOpportunity() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<OpportunityCreatePayload> }) => businessService.updateOpportunity(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: businessKeys.opportunities }),
   })
 }
 
@@ -240,10 +254,11 @@ export function useWithdrawApplication() {
   })
 }
 
-export function useMyApplications(params: Record<string, unknown> = {}) {
+export function useMyApplications(params: Record<string, unknown> = {}, enabled = true) {
   return useQuery({
     queryKey: businessKeys.myApplications(params),
     queryFn: () => businessService.listMyApplications(params),
+    enabled,
     staleTime: 30 * 1000,
   })
 }
@@ -283,6 +298,14 @@ export function useCreateGiveaway() {
       qc.invalidateQueries({ queryKey: businessKeys.giveaways })
       qc.invalidateQueries({ queryKey: businessKeys.analytics() })
     },
+  })
+}
+
+export function useUpdateGiveaway() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<GiveawayCreatePayload> }) => businessService.updateGiveaway(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: businessKeys.giveaways }),
   })
 }
 

@@ -1,776 +1,376 @@
 'use client'
 
-import { useEffect, useCallback, useMemo, useState, useRef } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { toast } from 'react-toastify'
-import styled, { keyframes, css } from 'styled-components'
-import { useDonationWizardStore } from '@/store/donationWizardStore'
-import { StepIndicator, WizardActions } from './DonationWizardSteps'
-import { DonationStep1Amount, type Step1AmountRef } from './DonationStep1Amount'
-import { DonationStep2PaymentMethod } from './DonationStep2PaymentMethod'
-import { DonationStep3Confirmation } from './DonationStep3Confirmation'
-import { DonationSuccessModal } from './DonationSuccessModal'
+import { useRef, useState } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { ArrowLeft, CalendarX2, Clock3, CloudOff, ImageUp, SearchX, UserRound, X } from 'lucide-react'
+import { useCampaign, useWaysToPay } from '@/api/hooks/useCampaigns'
 import { useCreateDonation } from '@/api/hooks/useDonations'
 import { donationService } from '@/api/services/donationService'
-import { useCampaign } from '@/api/hooks/useCampaigns'
-import type { DonationPaymentMethod, DonationConfirmationFormData } from '@/utils/validationSchemas'
-import { tk, DashboardGlobalStyle } from '@/styles/dashboardTokens'
+import { PaymentDirectory } from '@/components/campaign/PaymentDirectory'
+import StatePage, { PageLoader } from '@/components/StatePage'
+import { Button } from '@/components/ui/Button'
+import { toast } from 'react-toastify'
+import { getApiErrorMessage } from '@/lib/api'
+import { useAuthStore } from '@/store/authStore'
+import { dollars } from '@/utils/campaignFigures'
+import { paymentLabel, type PaymentMethod } from '@/utils/paymentMethods'
+import { donationAmountSchema } from '@/utils/validationSchemas'
+import Receipt, { type ReceiptLine } from './Receipt'
+import s from './donate.module.css'
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const PRESETS = [10, 25, 50, 100, 250, 500]
+const STEPS = ['Amount', 'Send it', 'Confirm']
+const MAX_PROOF = 5 * 1024 * 1024
+const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const money = (n: number) => dollars(Math.round(n * 100))
 
-interface DonationWizardProps {
-  campaignId: string
+type Draft = { step: number; amount: string; method: number | null; key?: string }
+const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+
+/** People often leave for their payment app here, so the gift survives a reload in this tab. */
+const draftKey = (id: string) => `donation_draft_${id}`
+const readDraft = (id: string, methods: number): Draft => {
+  const empty: Draft = { step: 0, amount: '25', method: null }
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(draftKey(id)) || 'null') as Draft | null
+    if (!saved || (saved.method !== null && saved.method >= methods)) return empty
+    return { ...empty, ...saved }
+  } catch {
+    return empty
+  }
 }
 
-export interface DonationWizardContentProps {
-  campaignId: string
-  campaignTitle: string
-  creatorName: string
-  paymentMethods: Array<{ type: string; [key: string]: any }>
-  onDonationSuccess: (transactionId: string, amount: number) => void
+interface Gift {
+  id: string
+  amount: number
+  method: string
 }
 
-// ─── Keyframes ────────────────────────────────────────────────────────────────
-
-const fadeUp = keyframes`
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
-`
-
-const spin = keyframes`
-  to { transform: rotate(360deg); }
-`
-
-// ─── Page Shell ───────────────────────────────────────────────────────────────
-
-const PageShell = styled.div`
-  width: 100%;
-  min-height: 100vh;
-  background: ${tk.canvas};
-  font-family: 'DM Sans', sans-serif;
-  color: ${tk.body};
-  position: relative;
-`
-
-// Decorative blobs are retained as no-op spacers so the existing call sites keep
-// working, but render nothing — the dashboard look is flat canvas, no glass.
-const Blob = styled.div`
-  display: none;
-`
-
-const BlobAmber = styled(Blob)``
-
-const BlobBlue = styled(Blob)``
-
-// ─── Layout ───────────────────────────────────────────────────────────────────
-
-const PageInner = styled.div`
-  position: relative;
-  z-index: 1;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-
-  @media (min-width: 768px) {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-`
-
-// ─── LEFT: Campaign context sidebar ──────────────────────────────────────────
-
-const CampaignSidebar = styled.aside`
-  width: 100%;
-  padding: 24px 20px 0;
-
-  @media (min-width: 768px) {
-    width: 300px;
-    min-width: 280px;
-    max-width: 320px;
-    padding: 40px 0 40px 32px;
-    position: sticky;
-    top: 80px;
-    align-self: flex-start;
-  }
-
-  @media (min-width: 1024px) {
-    width: 340px;
-    padding: 48px 0 48px 48px;
-  }
-`
-
-const SidebarCard = styled.div`
-  border-radius: 14px;
-  background: ${tk.white};
-  border: 1px solid ${tk.border};
-  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-  padding: 20px;
-  position: relative;
-  overflow: hidden;
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0; height: 3px;
-    background: ${tk.amber};
-  }
-`
-
-const SidebarLabel = styled.p`
-  font-family: 'DM Mono', monospace;
-  font-size: 0.67rem;
-  font-weight: 500;
-  color: ${tk.muted};
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  margin: 4px 0 10px;
-`
-
-const CampaignTitle = styled.h3`
-  font-family: 'Syne', sans-serif;
-  font-size: 16px;
-  font-weight: 800;
-  color: ${tk.heading};
-  line-height: 1.3;
-  margin: 0 0 6px;
-  letter-spacing: -0.3px;
-`
-
-const CreatorRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-`
-
-const CreatorAvatar = styled.div`
-  width: 28px; height: 28px;
-  border-radius: 8px;
-  background: ${tk.amberMid};
-  display: flex; align-items: center; justify-content: center;
-  font-family: 'Syne', sans-serif;
-  font-size: 12px; font-weight: 700; color: ${tk.ink}; flex-shrink: 0;
-`
-
-const CreatorName = styled.span`
-  font-size: 13px; font-weight: 500; color: ${tk.body};
-`
-
-const SidebarDivider = styled.div`
-  height: 1px; background: ${tk.canvasDeep}; margin: 14px 0;
-`
-
-const TrustItem = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: ${tk.body};
-  margin-bottom: 10px;
-
-  .icon { font-size: 15px; flex-shrink: 0; }
-`
-
-const SecureBadge = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
-  background: ${tk.greenLight};
-  border: 1px solid rgba(26,122,74,0.2);
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 700;
-  color: ${tk.green};
-  margin-top: 14px;
-
-  .dot {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: ${tk.green}; flex-shrink: 0;
-  }
-`
-
-// ─── RIGHT: Wizard card ───────────────────────────────────────────────────────
-
-const WizardColumn = styled.main`
-  flex: 1;
-  padding: 24px 20px 48px;
-
-  @media (min-width: 768px) {
-    padding: 40px 32px 60px;
-    max-width: 600px;
-  }
-
-  @media (min-width: 1024px) {
-    padding: 48px 48px 80px;
-    max-width: 660px;
-  }
-`
-
-const WizardCard = styled.div`
-  background: ${tk.white};
-  border: 1px solid ${tk.border};
-  border-radius: 14px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-  padding: 28px 24px;
-  animation: ${fadeUp} 0.45s ease forwards;
-
-  @media (min-width: 640px) {
-    padding: 36px 32px;
-  }
-`
-
-// ─── Step Progress ────────────────────────────────────────────────────────────
-
-const StepProgress = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0;
-  margin-bottom: 28px;
-`
-
-const StepDot = styled.div<{ $state: 'done' | 'active' | 'idle' }>`
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  border-radius: 50%;
-  font-size: 12px;
-  font-weight: 800;
-  transition: all 0.25s ease;
-  position: relative;
-  z-index: 1;
-
-  font-family: 'Syne', sans-serif;
-  ${({ $state }) => $state === 'done' && css`
-    background: ${tk.green};
-    color: ${tk.white};
-  `}
-  ${({ $state }) => $state === 'active' && css`
-    background: ${tk.amber};
-    color: ${tk.white};
-  `}
-  ${({ $state }) => $state === 'idle' && css`
-    background: ${tk.canvasDeep};
-    color: ${tk.muted};
-    border: 2px solid ${tk.border};
-  `}
-`
-
-const StepConnector = styled.div<{ $done: boolean }>`
-  flex: 1;
-  height: 2px;
-  margin: 0 6px;
-  border-radius: 999px;
-  background: ${({ $done }) => $done ? tk.green : tk.border};
-  transition: background 0.4s ease;
-`
-
-const StepMeta = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 24px;
-`
-
-const StepLabel = styled.p`
-  font-family: 'DM Mono', monospace;
-  font-size: 12px;
-  font-weight: 500;
-  color: ${tk.muted};
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  margin: 0;
-`
-
-const StepCount = styled.p`
-  font-family: 'DM Mono', monospace;
-  font-size: 12px;
-  font-weight: 400;
-  color: ${tk.muted};
-  margin: 0;
-`
-
-// ─── States ───────────────────────────────────────────────────────────────────
-
-const StateContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 280px;
-  text-align: center;
-  padding: 24px;
-`
-
-const SpinnerRing = styled.div`
-  width: 44px; height: 44px;
-  border-radius: 50%;
-  border: 3px solid ${tk.canvasDeep};
-  border-top-color: ${tk.amber};
-  animation: ${spin} 0.8s linear infinite;
-  margin-bottom: 16px;
-`
-
-const StateEmoji = styled.div`
-  font-size: 40px;
-  margin-bottom: 14px;
-  line-height: 1;
-`
-
-const StateTitle = styled.h3`
-  font-family: 'Syne', sans-serif;
-  font-size: 18px;
-  font-weight: 800;
-  color: ${tk.heading};
-  margin: 0 0 8px;
-  letter-spacing: -0.3px;
-`
-
-const StateText = styled.p`
-  font-size: 14px;
-  color: ${tk.muted};
-  line-height: 1.6;
-  margin: 0 0 20px;
-  max-width: 320px;
-`
-
-const StateBtn = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 24px;
-  background: ${tk.ink};
-  color: ${tk.white};
-  font-family: 'Syne', sans-serif;
-  font-size: 14px;
-  font-weight: 700;
-  border: none;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: background 0.2s ease, transform 0.15s ease;
-
-  &:hover {
-    background: ${tk.inkLight};
-    transform: translateY(-1px);
-  }
-`
-
-// ─── Mobile Campaign Banner (shows above card on mobile) ─────────────────────
-
-const MobileCampaignBanner = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  background: ${tk.white};
-  border: 1px solid ${tk.border};
-  border-radius: 14px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-  margin-bottom: 16px;
-
-  @media (min-width: 768px) {
-    display: none;
-  }
-`
-
-const BannerAccent = styled.div`
-  width: 4px;
-  min-width: 4px;
-  height: 36px;
-  border-radius: 999px;
-  background: ${tk.amber};
-  flex-shrink: 0;
-`
-
-const BannerText = styled.div`
-  .label { font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 500; color: ${tk.muted}; text-transform: uppercase; letter-spacing: 1px; }
-  .title { font-family: 'Syne', sans-serif; font-size: 13.5px; font-weight: 800; color: ${tk.heading}; line-height: 1.2; }
-`
-
-// ─── Step label map ───────────────────────────────────────────────────────────
-
-const STEP_LABELS = ['Amount', 'Payment', 'Confirm']
-
-// ─── DonationWizardContent ────────────────────────────────────────────────────
-
-function DonationWizardContent({
-  campaignId,
-  campaignTitle,
-  creatorName,
-  paymentMethods,
-  onDonationSuccess,
-}: DonationWizardContentProps) {
-  const router = useRouter()
+function Steps({ campaignId, creator, methods, title, onDone }: {
+  campaignId: string
+  creator: string
+  methods: PaymentMethod[]
+  title: string
+  onDone: (gift: Gift) => void
+}) {
   const searchParams = useSearchParams()
-  const [referralCode, setReferralCode] = useState<string | null>(null)
-  const step1FormRef = useRef<Step1AmountRef>(null)
-
-  const {
-    currentStep, formData, errors, isSubmitting,
-    setCurrentStep, setAmount, setPaymentMethod,
-    setErrors, setIsSubmitting, setCampaignId,
-  } = useDonationWizardStore()
-
+  const [draft, setDraft] = useState(() => readDraft(campaignId, methods.length))
+  const [proof, setProof] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [over, setOver] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
   const { mutateAsync: createDonation } = useCreateDonation()
 
-  useEffect(() => {
-    const refFromUrl = searchParams.get('ref')
-    if (refFromUrl) {
-      setReferralCode(refFromUrl)
-      sessionStorage.setItem(`referral_code_${campaignId}`, refFromUrl)
-    } else {
-      const refFromStorage = sessionStorage.getItem(`referral_code_${campaignId}`)
-      if (refFromStorage) setReferralCode(refFromStorage)
-    }
-  }, [campaignId, searchParams])
+  const { step } = draft
+  const method = draft.method === null ? null : methods[draft.method]
+  const checked = donationAmountSchema.safeParse({ amount: Math.round(Number(draft.amount) * 100) / 100 })
+  const amount = checked.success ? checked.data.amount : 0
 
-  useEffect(() => { setCampaignId(campaignId) }, [campaignId, setCampaignId])
+  const update = (patch: Partial<Draft>) => {
+    const next = { ...draft, ...patch }
+    // A changed gift is a new gift. Trying the same one again isn't.
+    if ('amount' in patch || 'method' in patch || !next.key) next.key = newKey()
+    setError('')
+    setDraft(next)
+    sessionStorage.setItem(draftKey(campaignId), JSON.stringify(next))
+  }
+  const go = (to: number) => {
+    update({ step: to })
+    window.scrollTo({ top: 0 })
+    // Move keyboard and screen reader users to the new step too.
+    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
+  }
 
-  const validateStep2 = useCallback(() => {
-    if (!formData.paymentMethod) {
-      setErrors({ paymentMethod: 'Please select a payment method' })
-      return false
-    }
-    setErrors({})
-    return true
-  }, [formData.paymentMethod, setErrors])
+  const addProof = (file?: File) => {
+    if (!file) return
+    if (!PROOF_TYPES.includes(file.type)) return setError('Use a JPG, PNG or WebP picture.')
+    if (file.size > MAX_PROOF) return setError('That picture is over 5 MB. Try a smaller one.')
+    setError('')
+    setProof(file)
+  }
 
-  const validateStep3 = useCallback(() => {
-    if (!formData.agreePaymentSent) {
-      setErrors({ agreement: 'You must confirm that you have sent payment' })
-      return false
-    }
-    setErrors({})
-    return true
-  }, [formData.agreePaymentSent, setErrors])
-
-  const handleNext = useCallback(() => {
-    if (currentStep === 1) {
-      step1FormRef.current?.submitForm()
-      return
-    }
-    const valid = currentStep === 2 ? validateStep2() : validateStep3()
-    if (valid) setCurrentStep(currentStep + 1)
-  }, [currentStep, validateStep2, validateStep3, setCurrentStep])
-
-  const handleBack = useCallback(() => {
-    if (currentStep > 1) setCurrentStep(currentStep - 1)
-    else router.back()
-  }, [currentStep, setCurrentStep, router])
-
-  const handleStep1Next = useCallback((amount: number) => {
-    setAmount(amount)
-    setCurrentStep(currentStep + 1)
-  }, [setAmount, setCurrentStep, currentStep])
-
-  const handleStep2Next = useCallback((method: DonationPaymentMethod) => {
-    setPaymentMethod(method)
-    setCurrentStep(currentStep + 1)
-  }, [setPaymentMethod, setCurrentStep, currentStep])
-
-  const handleStep3Submit = useCallback(async (data: DonationConfirmationFormData) => {
-    setIsSubmitting(true)
+  const finish = async () => {
+    if (!method) return
+    setSending(true)
     try {
-      const paymentMethodType = typeof formData.paymentMethod === 'string'
-        ? formData.paymentMethod
-        : (formData.paymentMethod as any)?.type
-
-      const payload: any = {
+      const referralCode = searchParams.get('ref') || sessionStorage.getItem(`referral_code_${campaignId}`) || undefined
+      // The API wraps the record as { data: { _id, transaction_id } }; older replies are flat.
+      const result = (await createDonation({
         campaignId,
-        amount: formData.amount || 0,
-        paymentMethod: paymentMethodType,
-        screenshotProof: data.screenshotProof,
+        amount,
+        paymentMethod: method.type,
+        referralCode,
+        idempotencyKey: draft.key,
+        sent: true,
+      })) as unknown as {
+        id?: string
+        transactionId?: string
+        data?: { _id?: string; transaction_id?: string }
       }
-      if (referralCode) payload.referralCode = referralCode
-
-      const result: any = await createDonation(payload)
-
-      // The backend returns { success, data: { transaction_id, _id, ... }, message }.
-      // Support both that shape and any flattened legacy shape.
-      const txDbId: string | undefined = result?.data?._id || result?.id
-      const txPublicId: string | undefined = result?.data?.transaction_id || result?.transactionId
-      const txRef = txDbId || txPublicId
-
-      // CF-2: best-effort proof-of-payment. The donation is already recorded as
-      // pending — attaching proof (or just marking sent) must never block or
-      // fail the flow; the creator can still confirm without it.
-      if (txRef) {
-        try {
-          if (data.screenshotProof instanceof File) {
-            await donationService.uploadDonationProof(campaignId, txRef, data.screenshotProof)
-          } else {
-            await donationService.markDonationSent(campaignId, txRef)
-          }
-        } catch (proofError) {
-          console.warn('Proof upload / mark-sent failed (non-fatal):', proofError)
-        }
-      }
-
-      onDonationSuccess(txPublicId || txRef || '', formData.amount || 0)
-    } catch (error: any) {
-      const msg = error?.response?.data?.message || error?.message || 'Failed to submit donation'
-      toast.error(msg)
-      setIsSubmitting(false)
+      const publicId = result?.data?.transaction_id || result?.transactionId
+      const id = result?.data?._id || result?.id || publicId
+      // The gift is already recorded and marked as sent, so a failed picture must not undo it.
+      if (id && proof)
+        await donationService
+          .uploadDonationProof(campaignId, id, proof)
+          .catch(() => toast.info('Your gift is recorded, but the picture didn’t upload.'))
+      sessionStorage.removeItem(draftKey(campaignId))
+      onDone({ id: publicId || id || '', amount, method: paymentLabel(method.type) })
+      window.scrollTo({ top: 0 })
+    } catch (e) {
+      setError(getApiErrorMessage(e, 'Your gift wasn’t recorded. Nothing was charged here, so it’s safe to try again.'))
+      setSending(false)
     }
-  }, [campaignId, formData, createDonation, onDonationSuccess, setIsSubmitting, referralCode])
+  }
 
-  const canContinue = useMemo(() => {
-    if (currentStep < 3) return true
-    return !!formData.agreePaymentSent
-  }, [currentStep, formData.agreePaymentSent])
+  const next = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (step === 0) return checked.success ? go(1) : setError(checked.error.issues[0].message)
+    if (step === 1) return method ? go(2) : setError('Choose how you’ll send it.')
+    void finish()
+  }
 
-  const stepState = (n: number): 'done' | 'active' | 'idle' =>
-    n < currentStep ? 'done' : n === currentStep ? 'active' : 'idle'
-
-  const creatorInitial = creatorName?.[0]?.toUpperCase() || 'C'
+  const lines: ReceiptLine[] = [
+    ['Your gift', money(amount), true],
+    ['Honest Need fee', 'None'],
+    [`${upper(creator)} receives`, money(amount)],
+    ['Sent with', method ? paymentLabel(method.type) : 'Not chosen yet'],
+  ]
 
   return (
-    <>
-      {/* Mobile campaign banner */}
-      <MobileCampaignBanner>
-        <BannerAccent />
-        <BannerText>
-          <div className="label">Donating to</div>
-          <div className="title">{campaignTitle}</div>
-        </BannerText>
-      </MobileCampaignBanner>
+    <div className={s.layout} data-quiet>
+      <form onSubmit={next} noValidate>
+        <ol className={s.steps} aria-label="Steps">
+          {STEPS.map((name, i) => (
+            <li key={name} aria-current={i === step ? 'step' : undefined} data-done={i < step || undefined}>
+              {name}
+            </li>
+          ))}
+        </ol>
 
-      {/* Step progress */}
-      <StepMeta>
-        <StepLabel>{STEP_LABELS[currentStep - 1]}</StepLabel>
-        <StepCount>Step {currentStep} of 3</StepCount>
-      </StepMeta>
+        <div className={s.step} key={step}>
+          {step === 0 && (
+            <>
+              <h1 ref={heading} tabIndex={-1}>
+                How much would you like to give?
+              </h1>
+              <label className={s.amount}>
+                <span className="sr-only">Amount in dollars</span>
+                <i aria-hidden>$</i>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={1}
+                  max={10000}
+                  step="0.01"
+                  value={draft.amount}
+                  aria-invalid={!!error || undefined}
+                  onChange={(e) => update({ amount: e.target.value })}
+                />
+              </label>
+              <div className={s.presets} role="group" aria-label="Common amounts">
+                {PRESETS.map((p) => (
+                  <button key={p} type="button" aria-pressed={Number(draft.amount) === p} onClick={() => update({ amount: String(p) })}>
+                    ${p}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
-      <StepProgress>
-        <StepDot $state={stepState(1)}>
-          {currentStep > 1 ? '✓' : '1'}
-        </StepDot>
-        <StepConnector $done={currentStep > 1} />
-        <StepDot $state={stepState(2)}>
-          {currentStep > 2 ? '✓' : '2'}
-        </StepDot>
-        <StepConnector $done={currentStep > 2} />
-        <StepDot $state={stepState(3)}>3</StepDot>
-      </StepProgress>
+          {step === 1 && (
+            <>
+              <h1 ref={heading} tabIndex={-1}>
+                Send {money(amount)} to {creator}
+              </h1>
+              <p>Pick a way to pay, then send it from your own app. Honest Need never holds the money.</p>
+              <PaymentDirectory
+                paymentMethods={methods}
+                creatorName={creator}
+                selected={method}
+                onMethodSelect={(m) => update({ method: methods.indexOf(m) })}
+              />
+            </>
+          )}
 
-      {/* Step content */}
-      {currentStep === 1 && (
-        <DonationStep1Amount
-          ref={step1FormRef}
-          initialAmount={formData.amount || 25}
-          onNext={handleStep1Next}
-          isLoading={isSubmitting}
-        />
-      )}
+          {step === 2 && (
+            <>
+              <h1 ref={heading} tabIndex={-1}>
+                Let {creator} know it’s on the way
+              </h1>
+              <p>A screenshot of the payment helps {creator} find it faster. You can skip this.</p>
+              <div className={s.proof} data-over={over || undefined}>
+                {proof ? (
+                  <p>
+                    <span>{proof.name}</span>
+                    <button type="button" onClick={() => setProof(null)} aria-label="Remove screenshot">
+                      <X size={20} aria-hidden />
+                    </button>
+                  </p>
+                ) : (
+                  <label
+                    onDragOver={(e) => {
+                      e.preventDefault()
+                      setOver(true)
+                    }}
+                    onDragLeave={() => setOver(false)}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      setOver(false)
+                      addProof(e.dataTransfer.files[0])
+                    }}
+                  >
+                    <ImageUp size={28} aria-hidden />
+                    Add a screenshot
+                    <small>JPG, PNG or WebP, up to 5 MB</small>
+                    <input type="file" accept={PROOF_TYPES.join()} onChange={(e) => addProof(e.target.files?.[0])} />
+                  </label>
+                )}
+              </div>
+              <p>
+                Only confirm once you’ve sent the money. Your gift counts toward the goal when {creator} confirms it arrived.
+              </p>
+            </>
+          )}
+        </div>
 
-      {currentStep === 2 && formData.amount && (
-        <DonationStep2PaymentMethod
-          paymentMethods={paymentMethods}
-          creatorName={creatorName}
-          amount={formData.amount}
-          onNext={handleStep2Next}
-          isLoading={isSubmitting}
-        />
-      )}
+        <p role="alert" className={s.error}>
+          {error}
+        </p>
+        <div className={s.actions} data-action-bar>
+          {step > 0 && (
+            <Button type="button" size="lg" variant="secondary" disabled={sending} onClick={() => go(step - 1)}>
+              Back
+            </Button>
+          )}
+          <Button type="submit" size="lg" variant={step === 2 ? 'gold' : 'primary'} isLoading={sending}>
+            {['Continue', `I’ve sent ${money(amount)}`, `Confirm I sent ${money(amount)}`][step]}
+          </Button>
+        </div>
+      </form>
 
-      {currentStep === 3 && formData.amount && formData.paymentMethod && (
-        <DonationStep3Confirmation
-          amount={formData.amount}
-          paymentMethod={formData.paymentMethod as DonationPaymentMethod}
-          campaignTitle={campaignTitle}
-          onSubmit={handleStep3Submit}
-          isLoading={isSubmitting}
-        />
-      )}
-
-      {currentStep < 3 && (
-        <WizardActions
-          currentStep={currentStep}
-          totalSteps={3}
-          canGoBack={true}
-          canContinue={canContinue}
-          onBack={handleBack}
-          onNext={handleNext}
-          isSubmitting={isSubmitting}
-        />
-      )}
-    </>
+      <aside className={s.side} aria-label="Your gift">
+        <Receipt title={title} by={named(creator)} lines={lines} />
+      </aside>
+    </div>
   )
 }
 
-// ─── Main DonationWizard ──────────────────────────────────────────────────────
+/** The API doesn't always send the organizer's name. */
+const UNNAMED = 'the organizer'
+const named = (creator: string) => (creator === UNNAMED ? undefined : creator)
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function DonationWizard({ campaignId }: DonationWizardProps) {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const [showSuccess, setShowSuccess] = useState(false)
-  const [referralCode, setReferralCode] = useState<string | null>(null)
-  const [successData, setSuccessData] = useState<{
-    transactionId: string
-    amount: number
-    referralCode?: string | null
-  } | null>(null)
-
-  const { data: campaign, isLoading, error: campaignError } = useCampaign(campaignId)
-
-  useEffect(() => {
-    const ref = searchParams.get('ref')
-    if (ref) setReferralCode(ref)
-  }, [searchParams])
-
-  const handleDonationSuccess = (transactionId: string, amount: number) => {
-    setSuccessData({ transactionId, amount, referralCode })
-    setShowSuccess(true)
-  }
-
-  const creatorInitial = campaign?.creator_name?.[0]?.toUpperCase() || 'C'
-
-  // ── Loading ──
-  if (isLoading) {
-    return (
-      <PageShell>
-        <DashboardGlobalStyle />
-        <PageInner style={{ alignItems: 'center', justifyContent: 'center' }}>
-          <WizardCard style={{ maxWidth: 400, width: '90%', margin: '40px auto' }}>
-            <StateContainer>
-              <SpinnerRing />
-              <StateTitle>Loading campaign…</StateTitle>
-              <StateText>Fetching the details for your donation.</StateText>
-            </StateContainer>
-          </WizardCard>
-        </PageInner>
-      </PageShell>
-    )
-  }
-
-  // ── Error ──
-  if (campaignError || !campaign) {
-    return (
-      <PageShell>
-        <DashboardGlobalStyle />
-        <PageInner style={{ alignItems: 'center', justifyContent: 'center' }}>
-          <WizardCard style={{ maxWidth: 420, width: '90%', margin: '40px auto' }}>
-            <StateContainer>
-              <StateEmoji>😔</StateEmoji>
-              <StateTitle>Campaign not found</StateTitle>
-              <StateText>We couldn't find the campaign you're trying to donate to. It may have been removed or the link is incorrect.</StateText>
-              <StateBtn onClick={() => router.push('/campaigns')}>Browse Campaigns</StateBtn>
-            </StateContainer>
-          </WizardCard>
-        </PageInner>
-      </PageShell>
-    )
-  }
-
-  // ── No payment methods ──
-  const paymentMethods = campaign?.payment_methods || []
-  if (!paymentMethods.length) {
-    return (
-      <PageShell>
-        <DashboardGlobalStyle />
-        <PageInner style={{ alignItems: 'center', justifyContent: 'center' }}>
-          <WizardCard style={{ maxWidth: 420, width: '90%', margin: '40px auto' }}>
-            <StateContainer>
-              <StateEmoji>💳</StateEmoji>
-              <StateTitle>No payment methods</StateTitle>
-              <StateText>This campaign doesn't have payment methods set up yet. Try another campaign or contact the creator.</StateText>
-              <StateBtn onClick={() => router.push(`/campaigns/${campaignId}`)}>Return to Campaign</StateBtn>
-            </StateContainer>
-          </WizardCard>
-        </PageInner>
-      </PageShell>
-    )
-  }
-
-  // ── Self-donation guard ──
-  const userIdStr = typeof window !== 'undefined' ? localStorage.getItem('userId') : null
-  if (userIdStr === campaign.creator_id) {
-    return (
-      <PageShell>
-        <DashboardGlobalStyle />
-        <PageInner style={{ alignItems: 'center', justifyContent: 'center' }}>
-          <WizardCard style={{ maxWidth: 420, width: '90%', margin: '40px auto' }}>
-            <StateContainer>
-              <StateEmoji>🚫</StateEmoji>
-              <StateTitle>Can't donate to your own campaign</StateTitle>
-              <StateText>You created this campaign. Support other creators instead — your community is waiting!</StateText>
-              <StateBtn onClick={() => router.push('/campaigns')}>Browse Other Campaigns</StateBtn>
-            </StateContainer>
-          </WizardCard>
-        </PageInner>
-      </PageShell>
-    )
-  }
-
-  // ── Main wizard ──
+function ThankYou({ gift, creator, title, campaignId }: { gift: Gift; creator: string; title: string; campaignId: string }) {
   return (
-    <PageShell>
-      <DashboardGlobalStyle />
-      <PageInner>
+    <div className={s.thanks}>
+      <div>
+        <h1>Thank you. {upper(creator)} will be glad to hear from you.</h1>
+        <p>
+          We’ve asked {creator} to confirm your {money(gift.amount)} arrived. Once they do, it counts toward the goal. You can follow
+          it in your donations.
+        </p>
+        <div className={s.actions}>
+          <Button as="link" size="lg" href={`/campaigns/${campaignId}`}>
+            Back to the campaign
+          </Button>
+          <Button as="link" size="lg" variant="secondary" href="/donations">
+            See my donations
+          </Button>
+        </div>
+      </div>
+      <Receipt
+        title={title}
+        by={named(creator)}
+        seal="Waiting for confirmation"
+        lines={[
+          ['Your gift', money(gift.amount), true],
+          ['Sent with', gift.method],
+          ...(gift.id ? ([['Reference', gift.id]] as ReceiptLine[]) : []),
+        ]}
+      />
+    </div>
+  )
+}
 
-        {/* Sidebar — desktop only */}
-        <CampaignSidebar>
-          <SidebarCard>
-            <SidebarLabel>You're supporting</SidebarLabel>
-            <CampaignTitle>{campaign.title}</CampaignTitle>
+/** Three steps: choose an amount, send it straight to the creator, confirm. */
+export function DonationWizard({ campaignId }: { campaignId: string }) {
+  const { user } = useAuthStore()
+  const { data: campaign, isLoading, error, refetch, isFetching } = useCampaign(campaignId)
+  const [gift, setGift] = useState<Gift | null>(null)
+  const [now] = useState(() => Date.now())
+  const mine = !!user && user.id === campaign?.creator_id
+  const pay = useWaysToPay(campaignId, !!campaign && campaign.status === 'active' && !mine)
+  const methods = pay.data ?? []
 
-            <CreatorRow>
-              <CreatorAvatar>{creatorInitial}</CreatorAvatar>
-              <CreatorName>by {campaign.creator_name || 'Creator'}</CreatorName>
-            </CreatorRow>
+  if (isLoading) return <PageLoader label="Loading the campaign" />
+  const back = (
+    <Button as="link" href={`/campaigns/${campaignId}`}>
+      Back to the campaign
+    </Button>
+  )
+  const browse = (
+    <Button as="link" href="/campaigns" variant="outline">
+      Browse campaigns
+    </Button>
+  )
+  if (!campaign)
+    return error && error.message !== 'Campaign not found' ? (
+      <StatePage sign={<CloudOff />} title="This campaign didn’t load" actions={<Button onClick={() => refetch()} isLoading={isFetching}>Try again</Button>}>
+        <p>We couldn’t reach it just now. Nothing has been sent.</p>
+      </StatePage>
+    ) : (
+      <StatePage sign={<SearchX />} title="We can’t find this campaign" actions={browse}>
+        <p>It may have ended or been taken down.</p>
+      </StatePage>
+    )
 
-            <SidebarDivider />
+  const creator = campaign.creator_name || UNNAMED
+  const ended =
+    campaign.status !== 'active' || (!!campaign.end_date && new Date(campaign.end_date).getTime() < now)
 
-            <TrustItem>
-              <span className="icon">🔒</span>
-              Secure, direct payment
-            </TrustItem>
-            <TrustItem>
-              <span className="icon">👁</span>
-              Full fee transparency
-            </TrustItem>
-            <TrustItem>
-              <span className="icon">💸</span>
-              Funds go directly to creator
-            </TrustItem>
+  if (!gift && mine)
+    return (
+      <StatePage sign={<UserRound />} title="This is your own campaign" actions={<>{back}{browse}</>}>
+        <p>You can’t donate to it yourself. Sharing it is the best way to help it along.</p>
+      </StatePage>
+    )
+  if (!gift && ended)
+    return (
+      <StatePage sign={<CalendarX2 />} title="This campaign isn’t taking donations" actions={<>{browse}{back}</>}>
+        <p>{campaign.status === 'paused' ? 'The organizer has paused it for now. There are others that could use your help today.' : 'There are others that could still use your help.'}</p>
+      </StatePage>
+    )
+  if (!gift && pay.isPending) return <PageLoader label="Loading the ways to pay" />
+  if (!gift && pay.isError)
+    return (
+      <StatePage sign={<CloudOff />} title="The ways to pay didn’t load" actions={<><Button onClick={() => pay.refetch()} isLoading={pay.isFetching}>Try again</Button>{back}</>}>
+        <p>{getApiErrorMessage(pay.error, 'We couldn’t reach them just now. Nothing has been sent.')}</p>
+      </StatePage>
+    )
+  if (!gift && !methods.length)
+    return (
+      <StatePage sign={<Clock3 />} title={`There’s no way to pay ${creator} yet`} actions={<>{back}{browse}</>}>
+        <p>They haven’t added a payment method. You can message them from the campaign page.</p>
+      </StatePage>
+    )
 
-            <SecureBadge>
-              <span className="dot" />
-              Verified Platform
-            </SecureBadge>
-          </SidebarCard>
-        </CampaignSidebar>
-
-        {/* Main wizard column */}
-        <WizardColumn>
-          {!showSuccess && (
-            <WizardCard>
-              <DonationWizardContent
-                campaignId={campaignId}
-                campaignTitle={campaign.title}
-                creatorName={campaign.creator_name || 'Creator'}
-                paymentMethods={paymentMethods}
-                onDonationSuccess={handleDonationSuccess}
-              />
-            </WizardCard>
-          )}
-        </WizardColumn>
-      </PageInner>
-
-      {showSuccess && successData && (
-        <DonationSuccessModal
-          isOpen={showSuccess}
-          transactionId={successData.transactionId}
-          amount={successData.amount}
-          campaignId={campaignId}
-          campaignTitle={campaign.title}
-          referralCode={successData.referralCode}
-        />
-      )}
-    </PageShell>
+  return (
+    <div className={s.page}>
+      <div className={s.wrap}>
+        {!gift && (
+          <Link href={`/campaigns/${campaignId}`} className={s.back}>
+            <ArrowLeft size={20} aria-hidden /> <span>{campaign.title}</span>
+          </Link>
+        )}
+        {gift ? (
+          <ThankYou gift={gift} creator={creator} title={campaign.title} campaignId={campaignId} />
+        ) : (
+          <Steps campaignId={campaignId} creator={creator} methods={methods} title={campaign.title} onDone={setGift} />
+        )}
+      </div>
+    </div>
   )
 }

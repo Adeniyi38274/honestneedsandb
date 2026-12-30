@@ -1,4 +1,5 @@
 import styled from 'styled-components'
+import { Funnel_Display, Funnel_Sans } from 'next/font/google'
 import '@/styles/globals.css'
 import LayoutHeader from './LayoutHeader'
 import { Providers } from './providers'
@@ -11,38 +12,29 @@ import FloatingBottomNav from '@/components/layout/FloatingBottomNav'
 import ConnectivityWatcher from '@/components/ConnectivityWatcher'
 import ConnectivityBanner from '@/components/ConnectivityBanner'
 
-// Styled Components
-const StyledBody = styled.div`
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  background: linear-gradient(135deg, #f8fafc 0%, #ffffff 50%, #f0f4f8 100%);
-  color: #111827;
-  font-smoothing: antialiased;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-`
+// The app's two typefaces. Every stylesheet reads them through these variables.
+const display = Funnel_Display({ subsets: ['latin'], display: 'swap', variable: '--font-display' })
+const text = Funnel_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-text' })
 
 const SkipLink = styled.a`
   position: absolute;
   left: -9999px;
-  z-index: 50;
 
   &:focus {
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
-    background: linear-gradient(90deg, #2563eb 0%, #9333ea 100%);
-    color: white;
+    z-index: 10030;
+    background: #0b5e3f;
+    color: #fff;
     padding: 0.75rem 1.5rem;
     font-weight: 600;
-    border-radius: 0 0 0.5rem 0;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    border-radius: 0 0 0.625rem 0;
   }
 `
 
 const Main = styled.main`
-  flex: 1;
+  flex: 1 0 auto;
   width: 100%;
 `
 
@@ -105,7 +97,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
-  themeColor: '#10B981',
+  themeColor: '#ffffff',
 }
 
 export default async function AppLayout({ children }) {
@@ -115,7 +107,7 @@ export default async function AppLayout({ children }) {
   const h = await headers()
   const initialLocale = h.get('x-nf-locale') === 'es' ? 'es' : 'en'
   return (
-    <html lang={initialLocale}>
+    <html lang={initialLocale} className={`${display.variable} ${text.variable}`}>
       <body>
         <StyledComponentsRegistry>
           <Providers initialLocale={initialLocale}>
@@ -128,7 +120,7 @@ export default async function AppLayout({ children }) {
             <ConnectivityWatcher />
             <ConnectivityBanner />
 
-            {/* Header - only shown when logged in or not on home page */}
+            {/* App header; hidden on the landing page and sign-in screens */}
             <LayoutHeader />
 
             {/* Main content with flex-1 to push footer down */}
@@ -140,6 +132,7 @@ export default async function AppLayout({ children }) {
             <ToastContainer
               position="top-right"
               autoClose={5000}
+              limit={3}
               hideProgressBar={false}
               newestOnTop={false}
               closeOnClick

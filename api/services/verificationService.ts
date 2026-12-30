@@ -1,4 +1,4 @@
-import { apiClient } from '@/lib/api'
+import { apiClient, getApiErrorCode } from '@/lib/api'
 import type {
   ApiEnvelope,
   VerificationStatus,
@@ -15,7 +15,8 @@ import type {
  * User:  GET  /status
  *        POST /phone/send        { phone? }
  *        POST /phone/verify      { code }
- *        POST /email/confirm     { verified? }
+ *        POST /email/send        -> emails a link
+ *        POST /email/confirm     { token } from that link
  *        POST /identity/upload   (multipart "image") -> { url, public_id }
  *        POST /identity          { tier?, document_type, front, back?, selfie }
  * Admin: GET  /admin/queue
@@ -41,12 +42,20 @@ export const verificationService = {
     return res.data.data
   },
 
-  async confirmEmail(verified = true): Promise<{ email_verified: boolean; trust_score: number }> {
-    const res = await apiClient.post<ApiEnvelope<{ email_verified: boolean; trust_score: number }>>(
-      '/verification/email/confirm',
-      { verified }
-    )
+  /** Emails a link that proves the address is theirs. */
+  async sendEmailLink(): Promise<{ sent: boolean; already_verified: boolean }> {
+    const res = await apiClient.post<ApiEnvelope<{ sent: boolean; already_verified: boolean }>>('/verification/email/send')
     return res.data.data
+  },
+
+  /** The link was opened. `spent` means the link itself is no good, not the connection. */
+  async confirmEmailLink(token: string): Promise<{ ok: boolean; spent: boolean }> {
+    try {
+      await apiClient.post('/verification/email/confirm', { token }, { silentStatuses: [400] })
+      return { ok: true, spent: false }
+    } catch (err) {
+      return { ok: false, spent: getApiErrorCode(err) === 'INVALID_LINK' }
+    }
   },
 
   /** Upload a single identity asset (document/selfie); returns a ref to submit. */

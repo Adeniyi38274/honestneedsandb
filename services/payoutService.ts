@@ -131,7 +131,7 @@ export const payoutService = {
     }
   }> {
     const { data } = await apiClient.post(
-      `/api/payouts/admin/${payoutId}/reject`,
+      `/payouts/admin/${payoutId}/reject`,
       { reason }
     )
     return data
@@ -153,7 +153,7 @@ export const payoutService = {
     }
   }> {
     const { data } = await apiClient.post(
-      `/api/payouts/admin/${payoutId}/process`,
+      `/payouts/admin/${payoutId}/process`,
       { transaction_reference }
     )
     return data

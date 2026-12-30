@@ -1,17 +1,25 @@
 import type { NextConfig } from "next";
 
-// Enable verbose logging for debugging
-if (process.env.NODE_ENV === 'production') {
-  console.log('🔍 [BUILD] Starting Next.js build in production mode');
-}
+/** Sent with every page. They stop other sites framing or borrowing ours. */
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  // Other sites learn that a visitor came from us, not which campaign they read
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // Prayers can be recorded, and places found nearby; nothing else is used
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()' },
+  // Browsers ignore this on http, so it does nothing on your own computer
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   productionBrowserSourceMaps: false,
-  logging: {
-    fetches: {
-      fullUrl: true,
-    },
+  poweredByHeader: false,
+
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders }];
   },
   
   // ✅ Image optimization configuration
@@ -97,6 +105,8 @@ const nextConfig: NextConfig = {
   
   // ✅ Styled Components
   compiler: {
+    // Debug messages can hold personal details, so visitors' browsers never get them.
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error', 'warn'] } : false,
     styledComponents: {
       displayName: process.env.NODE_ENV !== 'production',
       ssr: true,

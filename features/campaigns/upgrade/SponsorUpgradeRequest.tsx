@@ -20,90 +20,14 @@
  */
 
 import { useState } from 'react'
-import styled from 'styled-components'
-import { Handshake, Clock } from 'lucide-react'
-import { COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '@/styles/tokens'
+import { Button } from '@/components/ui/Button'
+import s from '@/components/campaign/detail.module.css'
 import {
   useUpgradeEligibility,
   useRequestUpgradeForOther,
   useResolveUpgradeRequest,
 } from '@/hooks/useCampaignUpgrade'
 import { useUser } from '@/hooks/useUser'
-
-const Card = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: ${SPACING[3]};
-  padding: ${SPACING[4]};
-  border: 1px solid ${COLORS.BORDER};
-  border-radius: ${BORDER_RADIUS.LG};
-  background: ${COLORS.SURFACE};
-`
-
-const Heading = styled.h3`
-  display: flex;
-  align-items: center;
-  gap: ${SPACING[2]};
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: ${TYPOGRAPHY.WEIGHT_BOLD};
-  color: ${COLORS.TEXT};
-`
-
-const Text = styled.p`
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  color: ${COLORS.MUTED_TEXT};
-`
-
-const Textarea = styled.textarea`
-  min-height: 72px;
-  padding: ${SPACING[2]} ${SPACING[3]};
-  border: 1px solid ${COLORS.BORDER};
-  border-radius: ${BORDER_RADIUS.MD};
-  font-family: inherit;
-  font-size: 0.9375rem;
-  color: ${COLORS.TEXT};
-  resize: vertical;
-
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY};
-    outline-offset: 1px;
-  }
-`
-
-const Button = styled.button<{ $variant?: 'primary' | 'ghost' }>`
-  min-height: 44px;
-  padding: ${SPACING[2]} ${SPACING[4]};
-  border-radius: ${BORDER_RADIUS.FULL};
-  font-weight: ${TYPOGRAPHY.WEIGHT_BOLD};
-  font-size: 0.9375rem;
-  cursor: pointer;
-  border: ${({ $variant }) => ($variant === 'ghost' ? `1px solid ${COLORS.BORDER}` : 'none')};
-  background: ${({ $variant }) =>
-    $variant === 'ghost' ? COLORS.SURFACE : COLORS.PRIMARY};
-  color: ${({ $variant }) => ($variant === 'ghost' ? COLORS.TEXT : COLORS.SURFACE)};
-
-  &:hover:not(:disabled) {
-    background: ${({ $variant }) =>
-      $variant === 'ghost' ? COLORS.DISABLED : COLORS.PRIMARY_DARK};
-  }
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-  &:focus-visible {
-    outline: 2px solid ${COLORS.PRIMARY_DARK};
-    outline-offset: 2px;
-  }
-`
-
-const Row = styled.div`
-  display: flex;
-  gap: ${SPACING[2]};
-  flex-wrap: wrap;
-`
 
 export interface SponsorUpgradeRequestProps {
   campaignId: string
@@ -132,29 +56,28 @@ export function SponsorUpgradeRequest({ campaignId }: SponsorUpgradeRequestProps
 
   if (pending) {
     return (
-      <Card aria-label="Upgrade request status">
-        <Heading>
-          <Clock size={16} aria-hidden="true" />
+      <div role="group" className={s.ask} aria-label="Upgrade request status">
+        <h3>
           {isMyRequest ? 'Your request is with the creator' : 'An upgrade request is pending'}
-        </Heading>
-        <Text>
+        </h3>
+        <p>
           {isMyRequest
             ? "The creator has been notified. They'll decide whether to turn this into a Share Campaign."
             : 'Someone has already asked the creator to turn this into a Share Campaign.'}
-        </Text>
+        </p>
         {isMyRequest && (
-          <Row>
+          <div className={s.row}>
             <Button
-              type="button"
-              $variant="ghost"
+              size="sm"
+              variant="ghost"
               disabled={cancel.isPending}
               onClick={() => cancel.mutate({ upgradeId: pending.id })}
             >
               {cancel.isPending ? 'Cancelling…' : 'Cancel my request'}
             </Button>
-          </Row>
+          </div>
         )}
-      </Card>
+      </div>
     )
   }
 
@@ -164,37 +87,35 @@ export function SponsorUpgradeRequest({ campaignId }: SponsorUpgradeRequestProps
   const ownerNotReady = !data.payout_readiness.ready
   if (ownerNotReady) {
     return (
-      <Card aria-label="Upgrade request unavailable">
-        <Heading>
-          <Handshake size={16} aria-hidden="true" /> Share rewards aren&apos;t set up here
-        </Heading>
-        <Text>
+      <div role="group" className={s.ask} aria-label="Upgrade request unavailable">
+        <h3> Share rewards aren&apos;t set up here
+        </h3>
+        <p>
           This creator hasn&apos;t set up a way to pay share rewards yet, so this campaign
           can&apos;t become a Share Campaign right now.
-        </Text>
-      </Card>
+        </p>
+      </div>
     )
   }
 
   return (
-    <Card aria-label="Ask the creator to add share rewards">
-      <Heading>
-        <Handshake size={16} aria-hidden="true" /> Help this campaign go further
-      </Heading>
-      <Text>
+    <div role="group" className={s.ask} aria-label="Ask the creator to add share rewards">
+      <h3> Help this campaign go further
+      </h3>
+      <p>
         You can ask the creator to turn this into a Share Campaign, so supporters earn a reward for
-        sharing it. They decide the amounts — nothing changes unless they agree.
-      </Text>
+        sharing it. They decide the amounts, and nothing changes unless they agree.
+      </p>
 
       {!open ? (
-        <Row>
-          <Button type="button" onClick={() => setOpen(true)}>
+        <div className={s.row}>
+          <Button size="sm" onClick={() => setOpen(true)}>
             Ask the creator
           </Button>
-        </Row>
+        </div>
       ) : (
         <>
-          <Textarea
+          <textarea rows={3}
             placeholder="Add a short note for the creator (optional)"
             maxLength={500}
             value={reason}
@@ -202,9 +123,9 @@ export function SponsorUpgradeRequest({ campaignId }: SponsorUpgradeRequestProps
             onChange={(e) => setReason(e.target.value)}
             aria-label="Note for the creator"
           />
-          <Row>
+          <div className={s.row}>
             <Button
-              type="button"
+              size="sm"
               disabled={request.isPending}
               onClick={() =>
                 request.mutate(
@@ -221,17 +142,17 @@ export function SponsorUpgradeRequest({ campaignId }: SponsorUpgradeRequestProps
               {request.isPending ? 'Sending…' : 'Send request'}
             </Button>
             <Button
-              type="button"
-              $variant="ghost"
+              size="sm"
+              variant="ghost"
               disabled={request.isPending}
               onClick={() => setOpen(false)}
             >
               Cancel
             </Button>
-          </Row>
+          </div>
         </>
       )}
-    </Card>
+    </div>
   )
 }
 

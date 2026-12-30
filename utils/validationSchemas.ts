@@ -6,20 +6,25 @@ import { z } from 'zod'
  */
 
 // Helper schemas
-const emailSchema = z.string().email('Invalid email address').toLowerCase()
+const emailSchema = z.string().trim().email('Enter an email like name@example.com').toLowerCase()
+
+/** Each thing a password needs. The form ticks these off as someone types. */
+export const PASSWORD_RULES: [label: string, test: RegExp][] = [
+  ['8 or more characters', /.{8,}/],
+  ['A capital letter', /[A-Z]/],
+  ['A small letter', /[a-z]/],
+  ['A number', /\d/],
+  ['One of ! @ # $ % ^ & *', /[!@#$%^&*]/],
+]
 
 const passwordSchema = z
   .string()
-  .min(8, 'Password must be at least 8 characters')
-  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-  .regex(/\d/, 'Password must contain at least one digit')
-  .regex(/[!@#$%^&*]/, 'Password must contain at least one special character (!@#$%^&*)')
+  .refine((v) => PASSWORD_RULES.every(([, test]) => test.test(v)), 'Your password still needs the items below')
 
 const nameSchema = z
   .string()
-  .min(2, 'Name must be at least 2 characters')
-  .max(100, 'Name must not exceed 100 characters')
+  .min(2, 'Enter your name')
+  .max(100, 'Use 100 characters or fewer')
   .trim()
 
 // ============================================
@@ -27,7 +32,7 @@ const nameSchema = z
 // ============================================
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, 'Password is required'),
+  password: z.string().min(1, 'Enter your password'),
 })
 
 export type LoginFormData = z.infer<typeof loginSchema>
@@ -35,20 +40,12 @@ export type LoginFormData = z.infer<typeof loginSchema>
 // ============================================
 // REGISTER SCHEMA
 // ============================================
-export const registerSchema = z
-  .object({
-    email: emailSchema,
-    displayName: nameSchema,
-    password: passwordSchema,
-    confirmPassword: z.string(),
-    acceptTerms: z.boolean().refine((val) => val === true, {
-      message: 'You must accept the terms and conditions',
-    }),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  })
+export const registerSchema = z.object({
+  email: emailSchema,
+  displayName: nameSchema,
+  password: passwordSchema,
+  acceptTerms: z.boolean().refine((v) => v, 'Tick this to create your account'),
+})
 
 export type RegisterFormData = z.infer<typeof registerSchema>
 
@@ -64,97 +61,9 @@ export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>
 // ============================================
 // RESET PASSWORD SCHEMA
 // ============================================
-export const resetPasswordSchema = z
-  .object({
-    password: passwordSchema,
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  })
+export const resetPasswordSchema = z.object({ password: passwordSchema })
 
 export type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>
-
-// ============================================
-// PASSWORD STRENGTH CHECKER
-// ============================================
-export interface PasswordStrength {
-  score: number // 0-4 (weak, fair, good, strong, very strong)
-  label: string
-  color: string
-  feedback: string
-}
-
-export function evaluatePasswordStrength(password: string): PasswordStrength {
-  let score = 0
-  const feedback: string[] = []
-
-  if (!password) {
-    return {
-      score: 0,
-      label: 'No password',
-      color: 'bg-gray-300',
-      feedback: 'Enter a password',
-    }
-  }
-
-  // Length check
-  if (password.length >= 8) score++
-  if (password.length >= 12) score++
-  else feedback.push('Use at least 12 characters')
-
-  // Character variety checks
-  if (/[a-z]/.test(password)) score++
-  else feedback.push('Add lowercase letters')
-
-  if (/[A-Z]/.test(password)) score++
-  else feedback.push('Add uppercase letters')
-
-  if (/\d/.test(password)) score++
-  else feedback.push('Add numbers')
-
-  if (/[!@#$%^&*]/.test(password)) score++
-  else feedback.push('Add special characters')
-
-  // Cap the score at 5 for our 0-4 scale
-  const finalScore = Math.min(Math.floor(score / 1.5), 4)
-
-  const strengthLevels: PasswordStrength[] = [
-    {
-      score: 0,
-      label: 'Very Weak',
-      color: 'bg-red-500',
-      feedback: feedback.join(', ') || 'Password is too weak',
-    },
-    {
-      score: 1,
-      label: 'Weak',
-      color: 'bg-orange-500',
-      feedback: feedback.join(', ') || 'Password is weak',
-    },
-    {
-      score: 2,
-      label: 'Fair',
-      color: 'bg-yellow-500',
-      feedback: feedback.join(', ') || 'Password is fair',
-    },
-    {
-      score: 3,
-      label: 'Good',
-      color: 'bg-blue-500',
-      feedback: 'Password is good',
-    },
-    {
-      score: 4,
-      label: 'Strong',
-      color: 'bg-green-500',
-      feedback: 'Password is strong',
-    },
-  ]
-
-  return strengthLevels[finalScore]
-}
 
 // ============================================
 // CAMPAIGN CREATION SCHEMAS
@@ -636,9 +545,10 @@ export const completeDonationSchema = z.object({
 export type CompleteDonationFormData = z.infer<typeof completeDonationSchema>
 
 // ── Canonical donation fee rate (F-9) ──────────────────────────────────────
-// Mirrors the backend feeEngine.DONATION_FEE_RATE. Keep these in sync; this is
-// the single place the frontend defines the donation fee percentage.
-export const DONATION_FEE_RATE = 0.05
+// Honest Need takes nothing from donations (owner's decision, December 2026).
+// The backend's feeEngine.DONATION_FEE_RATE must be 0 as well, or the server
+// will still record a fee against each gift.
+export const DONATION_FEE_RATE = 0
 export const DONATION_FEE_PERCENT = Math.round(DONATION_FEE_RATE * 100)
 
 // Currency Utility Functions
@@ -790,9 +700,8 @@ export const volunteerOfferSchema = z.object({
       .max(255, 'Email must not exceed 255 characters'),
     phone: z
       .string()
-      .min(10, 'Phone number must be at least 10 digits')
       .max(20, 'Phone number must not exceed 20 characters')
-      .refine((val) => /^[\d\s\-\+\(\)]+$/.test(val), 'Invalid phone number format'),
+      .refine((val) => !val || (/^[\d\s\-+()]+$/.test(val) && val.replace(/\D/g, '').length >= 10), 'Enter the full number, including the area code'),
   }),
 })
 

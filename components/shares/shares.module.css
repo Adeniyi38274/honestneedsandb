@@ -1,0 +1,54 @@
+/* Sharing and being paid for it */
+/* ── Ripples: shares at the centre, the people they reached around them. They spread as the page scrolls. ── */
+.scene { --p: 0.3; display: grid; place-items: center; min-height: 440px; perspective: 1300px; }
+.pond { position: relative; width: min(440px, 100%); aspect-ratio: 1; transform-style: preserve-3d; transform: rotateX(62deg) rotateZ(calc(-24deg + var(--p) * 30deg)); }
+.ring { position: absolute; inset: calc(var(--i) * 17%); border-radius: 50%; transform-style: preserve-3d; transform: translateZ(calc(var(--i) * (22px + var(--p) * 62px))); }
+.ring i { position: absolute; inset: 0; border-radius: 50%; background: var(--edge); transform: translateZ(calc(var(--z) * -3px)); }
+.ring b { position: absolute; inset: 0; border-radius: 50%; background: var(--top); }
+.ring:nth-child(1) { --top: #e3efe7; --edge: #c4d8cb; }
+.ring:nth-child(2) { --top: #0b5e3f; --edge: #074029; }
+.ring:nth-child(3) { --top: #ffc233; --edge: #c98a06; }
+
+.shares { display: grid; gap: 12px; margin-top: 26px !important; }
+.shares > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px 26px; padding: 20px 22px 20px 26px; border-radius: 18px; background: var(--paper); }
+.shares a { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.shares a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.shares small { display: block; font-size: 16px; color: var(--soft); }
+.shares strong { font-family: var(--display); font-size: 27px; font-weight: 600; letter-spacing: -0.04em; text-align: right; }
+.shares strong small { font-family: var(--text, inherit); font-weight: 400; letter-spacing: 0; }
+
+/* ── Asking to be paid ── */
+.ask { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 420px); justify-content: space-between; align-items: start; gap: 48px 72px; }
+.ask form { display: grid; gap: 40px; }
+.ask fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ask legend { padding: 0; font-family: var(--display); font-size: 30px; font-weight: 600; letter-spacing: -0.035em; }
+.big { display: flex; align-items: baseline; gap: 6px; margin-top: 14px; border-bottom: 3px solid var(--ink); font-family: var(--display); font-size: 64px; font-weight: 600; line-height: 1.15; letter-spacing: -0.05em; }
+.big:focus-within { border-color: var(--green); }
+.big input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; outline: none; }
+.under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-top: 12px !important; color: var(--soft); }
+.under[data-bad] { color: #b3261e; }
+.under button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--mist); color: var(--deep); font: inherit; font-weight: 600; cursor: pointer; }
+.to { display: grid; gap: 10px; margin-top: 18px; }
+.to label { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 12px 20px; border-radius: 16px; background: var(--paper); font-weight: 600; cursor: pointer; transition: background-color 0.2s, box-shadow 0.2s; }
+.to label:has(:checked) { background: #fff; box-shadow: inset 0 0 0 3px var(--green); }
+.to label:has(:focus-visible) { outline: 3px solid var(--green); outline-offset: 3px; }
+.to input { width: 22px; height: 22px; accent-color: var(--green); }
+.to small { display: block; font-size: 16px; font-weight: 400; color: var(--soft); }
+.post { position: sticky; top: calc(var(--header-h) + 90px); padding-top: 40px; perspective: 1200px; }
+.post > div { transform: rotateY(-20deg) rotateX(10deg); }
+.post b { font-size: 34px !important; transition: transform 0.6s var(--ease-out) !important; }
+.post[data-ready] b { transform: translateY(-46%); }
+.post[data-ready] i:nth-of-type(3) { transform: rotateX(172deg); z-index: -1; }
+.owners { margin-top: 20px !important; }
+
+@media (max-width: 900px) {
+  .scene { min-height: 0; margin: -30px 0; }
+  .pond { width: 270px; }
+  .ask { grid-template-columns: minmax(0, 1fr); }
+  .post { position: static; order: -1; max-width: 250px; width: 100%; margin: 34px auto 0; }
+  .shares > li { grid-template-columns: minmax(0, 1fr) auto; padding: 20px; }
+  .shares > li > strong { order: 3; text-align: left; }
+  .shares > li > :last-child { grid-column: 2; }
+  .shares > li > :first-child { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .post b, .post i { transition: none !important; } }

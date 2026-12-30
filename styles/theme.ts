@@ -4,67 +4,64 @@
  * Used throughout the application for consistency and maintainability
  */
 
+import { COLORS, SHADOWS, fonts } from './tokens'
+
 export const colors = {
-  // Primary brand color
-  primary: '#6366F1',
-  primaryLight: '#818CF8',
-  primaryDark: '#4F46E5',
-  primaryBg: '#E0E7FF',
+  primary: COLORS.PRIMARY,
+  primaryLight: COLORS.PRIMARY_LIGHT,
+  primaryDark: COLORS.PRIMARY_DARK,
+  primaryBg: COLORS.PRIMARY_BG,
 
-  // Secondary brand color
-  secondary: '#F43F5E',
-  secondaryLight: '#FB7185',
-  secondaryDark: '#E11D48',
-  secondaryBg: '#FFE4E6',
+  secondary: COLORS.SECONDARY,
+  secondaryLight: COLORS.SECONDARY_LIGHT,
+  secondaryDark: COLORS.SECONDARY_DARK,
+  secondaryBg: COLORS.SECONDARY_BG,
 
-  // Accent color
-  accent: '#F59E0B',
-  accentLight: '#FBBF24',
-  accentDark: '#D97706',
-  accentBg: '#FEF3C7',
+  accent: COLORS.ACCENT,
+  accentLight: COLORS.ACCENT_LIGHT,
+  accentDark: COLORS.ACCENT_DARK,
+  accentBg: COLORS.ACCENT_BG,
 
-  // Semantic colors
-  success: '#10B981',
-  successLight: '#6EE7B7',
-  successDark: '#059669',
-  successBg: '#ECFDF5',
+  success: COLORS.SUCCESS,
+  successLight: COLORS.SUCCESS_LIGHT,
+  successDark: COLORS.SUCCESS_DARK,
+  successBg: COLORS.SUCCESS_BG,
 
-  error: '#EF4444',
-  errorLight: '#FCA5A5',
-  errorDark: '#DC2626',
-  errorBg: '#FEF2F2',
+  error: COLORS.ERROR,
+  errorLight: COLORS.ERROR_LIGHT,
+  errorDark: COLORS.ERROR_DARK,
+  errorBg: COLORS.ERROR_BG,
 
-  warning: '#F59E0B',
-  warningLight: '#FBBF24',
-  warningDark: '#D97706',
-  warningBg: '#FEF3C7',
+  warning: COLORS.WARNING,
+  warningLight: COLORS.WARNING_LIGHT,
+  warningDark: COLORS.WARNING_DARK,
+  warningBg: COLORS.WARNING_BG,
 
-  info: '#3B82F6',
-  infoLight: '#93C5FD',
-  infoDark: '#1D4ED8',
-  infoBg: '#EFF6FF',
+  info: COLORS.INFO,
+  infoLight: COLORS.INFO_LIGHT,
+  infoDark: COLORS.INFO_DARK,
+  infoBg: COLORS.INFO_BG,
 
-  // Neutral colors
-  bg: '#F8FAFC',
-  surface: '#FFFFFF',
-  text: '#0F172A',
-  mutedText: '#64748B',
-  muted: '#94A3B8',
-  border: '#E2E8F0',
-  divider: '#CBD5E1',
-  disabled: '#F1F5F9',
+  bg: COLORS.BG,
+  surface: COLORS.SURFACE,
+  text: COLORS.TEXT,
+  mutedText: COLORS.MUTED_TEXT,
+  muted: COLORS.MUTED,
+  border: COLORS.BORDER,
+  divider: COLORS.DIVIDER,
+  disabled: COLORS.DISABLED,
 
-  // Overlay & transparent
-  overlay: 'rgba(15, 23, 42, 0.5)',
-  overlayLight: 'rgba(15, 23, 42, 0.25)',
-  overlayDark: 'rgba(15, 23, 42, 0.75)',
+  overlay: COLORS.OVERLAY,
+  overlayLight: COLORS.OVERLAY_LIGHT,
+  overlayDark: COLORS.OVERLAY_DARK,
 };
 
 export const typography = {
   // Font families
   fonts: {
-    body: "'Georgia', 'Times New Roman', serif",
-    mono: '"Courier New", monospace',
+    body: fonts.text,
+    display: fonts.display,
+    mono: fonts.text,
   },
 
   // Font sizes (responsive scale: xs to 4xl)
@@ -134,13 +131,13 @@ export const borderRadius = {
 };
 
 export const shadows = {
-  none: 'none',
-  xs: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-  sm: '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)',
-  md: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
-  lg: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-  xl: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-  focus: `0 0 0 3px rgba(99, 102, 241, 0.5)`,
+  none: SHADOWS.NONE,
+  xs: SHADOWS.XS,
+  sm: SHADOWS.SM,
+  md: SHADOWS.MD,
+  lg: SHADOWS.LG,
+  xl: SHADOWS.XL,
+  focus: SHADOWS.FOCUS,
 };
 
 export const breakpoints = {

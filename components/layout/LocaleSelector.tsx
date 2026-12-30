@@ -22,11 +22,12 @@ export default function LocaleSelector({ compact = false }: { compact?: boolean 
       const next = e.target.value as Locale;
       if (!SUPPORTED_LOCALES.includes(next)) return;
       setLocale(next);
+      if (!localStorage.getItem('auth_token')) return;
 
       // Fire-and-forget persist for signed-in users. Errors are logged, not
       // surfaced loudly — the cookie carries the preference anyway.
       try {
-        await apiClient.put('/api/users/me/locale', { locale: next });
+        await apiClient.put('/users/me/locale', { locale: next });
       } catch (err: unknown) {
         // 401 is expected when signed out; swallow it.
         const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
@@ -40,7 +41,7 @@ export default function LocaleSelector({ compact = false }: { compact?: boolean 
   );
 
   return (
-    <label htmlFor={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+    <label htmlFor={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 16 }}>
       <span style={compact ? { position: 'absolute', left: -9999 } : undefined}>{t('nav.language')}</span>
       <select
         id={id}
@@ -48,12 +49,14 @@ export default function LocaleSelector({ compact = false }: { compact?: boolean 
         onChange={onChange}
         aria-label={t('nav.language')}
         style={{
-          padding: '6px 10px',
-          borderRadius: 6,
-          border: '1px solid #d1d5db',
-          background: '#fff',
+          width: 'auto',
+          minHeight: 44,
+          padding: '0 10px',
+          border: 0,
+          borderRadius: 10,
+          background: 'var(--color-primary-bg)',
+          fontWeight: 500,
           cursor: 'pointer',
-          minHeight: 36, // 44px tap target when combined with surrounding padding
         }}
       >
         {SUPPORTED_LOCALES.map((loc) => (

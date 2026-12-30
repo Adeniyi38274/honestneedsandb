@@ -1,7 +1,7 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { donationService, type CreateDonationRequest } from '@/api/services/donationService'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { donationService, type CreateDonationRequest, type Donation } from '@/api/services/donationService'
 import { useToast } from '@/hooks/useToast'
 
 /**
@@ -24,11 +24,14 @@ const donationKeys = {
 /**
  * Get current user's donations
  */
-export function useDonations(page = 1, limit = 25) {
+export function useDonations(page = 1, limit = 25, status?: Donation['status']) {
   return useQuery({
-    queryKey: donationKeys.list(page, limit),
-    queryFn: () => donationService.getMyDonations(page, limit),
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    queryKey: [...donationKeys.list(page, limit), status ?? 'all'],
+    queryFn: () => donationService.getMyDonations(page, limit, status),
+    placeholderData: keepPreviousData,
+    // Creators confirm gifts at any time, so the list checks again now and then.
+    refetchInterval: 60 * 1000,
+    staleTime: 30 * 1000,
     gcTime: 15 * 60 * 1000, // 15 minutes
   })
 }
@@ -85,12 +88,6 @@ export function useCreateDonation() {
       queryClient.invalidateQueries({ queryKey: donationKeys.stats() })
       queryClient.invalidateQueries({
         queryKey: donationKeys.campaignMetrics(donation.campaignId),
-      })
-
-      showToast({
-        message:
-          'Donation recorded! It will count once the creator confirms they received your payment.',
-        type: 'success',
       })
     },
     onError: (error: any) => {
@@ -178,7 +175,7 @@ export function useRequestRefund() {
       donationService.requestRefund(donationId, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: donationKeys.all })
-      showToast({ message: 'Refund request submitted. The creator will review it.', type: 'success' })
+      showToast({ message: 'Your refund request has been sent to the campaign’s owner.', type: 'success' })
     },
     onError: (error: any) => {
       showToast({ message: error?.response?.data?.message || 'Failed to request refund.', type: 'error' })

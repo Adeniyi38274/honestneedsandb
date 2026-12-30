@@ -8,29 +8,19 @@ interface PageHeaderProps {
   children?: React.ReactNode;
 }
 
-const HeaderWrapper = styled.div`
-  margin-bottom: 2rem;
+const Wrap = styled.div`
+  margin-bottom: clamp(24px, 3vw, 40px);
 
-  h1 {
-    font-size: 2rem;
-    font-weight: 700;
-    margin: 0 0 0.5rem 0;
-    color: #1a202c;
-  }
-
-  p {
-    font-size: 1rem;
-    color: #718096;
-    margin: 0;
-  }
+  h1 { margin: 0; }
+  p { margin: 12px 0 0; max-width: 38em; font-size: 1.0625rem; color: var(--color-muted-text); }
 `;
 
 export default function PageHeader({ title, description, children }: PageHeaderProps) {
   return (
-    <HeaderWrapper>
+    <Wrap>
       <h1>{title}</h1>
       {description && <p>{description}</p>}
       {children}
-    </HeaderWrapper>
+    </Wrap>
   );
 }

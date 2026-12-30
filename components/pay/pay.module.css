@@ -1,0 +1,78 @@
+/* ── The wallet: it opens, and the notes lift out, as the page scrolls ── */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 20px 60px; padding: 12px 0 56px; }
+.hero h1 { font-size: clamp(64px, 10vw, 132px); line-height: 0.9; }
+.scene { --p: 0.35; --w: 380px; display: grid; place-items: center; min-height: 420px; perspective: 1400px; }
+.wallet { position: relative; width: var(--w); height: calc(var(--w) * 0.62); margin-top: 90px; transform-style: preserve-3d; transform: rotateX(calc(26deg - var(--p) * 18deg)) rotateY(calc(-26deg + var(--p) * 30deg)); }
+.wallet > span { position: absolute; inset: 0; border-radius: 20px; }
+.lining { background: #052e1d; transform: translateZ(-22px); }
+.wallet > .note { inset: 12px 24px auto; display: flex; align-items: baseline; justify-content: space-between; height: 76%; padding: 15px 20px; border-radius: 12px; background: #fff; box-shadow: 0 -6px 16px rgba(7, 40, 26, 0.16); color: #4d5a52; font-size: 16px; transform: translateZ(calc(-16px + var(--i) * 9px)) translateY(calc((0.4 + var(--p) * 0.6) * (-128px + var(--i) * 42px))); }
+.wallet > .note:nth-of-type(3) { background: var(--mist); }
+.wallet > .note:nth-of-type(4) { background: var(--gold); color: var(--ink); }
+.note b { font-family: var(--display); font-size: 27px; font-weight: 600; letter-spacing: -0.04em; color: var(--ink); }
+.wallet > .pocket { background: var(--green); transform: translateZ(14px); box-shadow: 0 50px 46px -28px rgba(7, 64, 41, 0.6); }
+.wallet > .pocket::after { content: ''; position: absolute; inset: 10px; border: 2px dashed rgba(255, 255, 255, 0.28); border-radius: 13px; }
+.wallet > .flap { left: auto; right: -14px; top: 34%; bottom: 30%; width: 32%; border-radius: 14px; background: var(--deep); transform-origin: 100% 50%; transform: translateZ(18px) rotateY(calc(var(--p) * -34deg)); }
+.flap::after { content: ''; position: absolute; left: 18px; top: 50%; width: 22px; aspect-ratio: 1; margin-top: -11px; border-radius: 50%; background: var(--gold); }
+.sum { font-variant-numeric: tabular-nums; }
+.sum[data-out] { color: var(--ink) !important; }
+
+/* ── Envelopes: the flap lifts and the payslip rises on hover ── */
+.envelopes { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 58px 32px; margin-top: 60px !important; }
+.envelopes a { display: grid; color: inherit; text-decoration: none; }
+.envelopes strong { margin-top: 24px; font-family: var(--display); font-size: 40px; font-weight: 600; line-height: 1; letter-spacing: -0.045em; }
+.envelopes a > span:not(.envelope) { margin-top: 8px; font-weight: 600; overflow-wrap: anywhere; }
+.envelopes a:hover > span:not(.envelope) { text-decoration: underline; text-underline-offset: 4px; }
+.envelopes small { font-size: 16px; color: var(--soft); }
+.envelope { position: relative; display: block; aspect-ratio: 1.62; border-radius: 14px; background: #0a4e35; perspective: 900px; transition: transform 0.5s var(--ease-out); }
+.envelope b { position: absolute; left: 7%; right: 7%; top: 12%; height: 72%; padding: 13px 18px; border-radius: 8px; background: #fff; font-family: var(--display); font-size: 23px; font-weight: 600; letter-spacing: -0.03em; color: var(--ink); transition: transform 0.55s var(--ease-out); }
+.envelope i { position: absolute; inset: 0; border-radius: 14px; }
+.envelope i:nth-of-type(2) { background: var(--green); clip-path: polygon(0 0, 50% 62%, 100% 0, 100% 100%, 0 100%); }
+.envelope i:nth-of-type(3) { background: var(--gold); clip-path: polygon(0 0, 100% 0, 50% 68%); transform-origin: 50% 0; transition: transform 0.55s var(--ease-out); }
+.envelope i:nth-of-type(1) { background: transparent; }
+.envelopes a:is(:hover, :focus-visible) .envelope { transform: translateY(18px); }
+.envelopes a:is(:hover, :focus-visible) .envelope i:nth-of-type(3) { transform: rotateX(168deg); z-index: -1; }
+.envelopes a:is(:hover, :focus-visible) .envelope b { transform: translateY(-34%); }
+/* With no pointer to hover, envelopes open as they scroll up the screen */
+@media (hover: none) {
+  @supports (animation-timeline: view()) {
+    .envelope { view-timeline: --envelope; margin-top: 34px; }
+    .envelope i:nth-of-type(3) { animation: liftFlap linear both; animation-timeline: --envelope; animation-range: entry 100% cover 48%; }
+    .envelope b { animation: riseSlip linear both; animation-timeline: --envelope; animation-range: cover 38% cover 58%; }
+  }
+}
+@keyframes liftFlap { to { transform: rotateX(168deg); z-index: -1; } }
+@keyframes riseSlip { to { transform: translateY(-34%); } }
+
+.title { margin-top: 14px !important; font-size: clamp(36px, 5.2vw, 68px) !important; }
+.every, .tickbox { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.every { margin-top: 18px; font-weight: 500; }
+.every input, .tickbox input { width: 24px; height: 24px; accent-color: var(--green); }
+.tickbox { min-width: 32px; }
+
+/* ── Inside pop-ups, which sit outside .page ── */
+.to { padding: 18px 20px; border-radius: 16px; background: #f4f7f3; }
+.to p { margin: 0; }
+.to p strong { margin-right: 6px; font-family: var(--font-display); font-size: 34px; font-weight: 600; letter-spacing: -0.045em; }
+.copy { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #d9e1db; }
+.to p + .copy { margin-top: 12px; }
+.copy span { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.copy small { display: block; font-size: 16px; font-weight: 400; color: #4d5a52; }
+.copy button { display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0; border: 0; border-radius: 12px; background: #e3efe7; color: #0b5e3f; cursor: pointer; }
+.earned p { margin: 0 0 14px; }
+.earned ul { margin: 0; padding: 0; list-style: none; }
+.earned li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #d9e1db; }
+.earned small { font-size: 16px; font-weight: 400; color: #4d5a52; }
+.earned span small { display: block; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding-bottom: 40px; }
+  .scene { --w: 270px; min-height: 310px; }
+  .wallet { margin-top: 76px; }
+  .wallet > .note { inset: 10px 16px auto; padding: 11px 14px; transform: translateZ(calc(-16px + var(--i) * 9px)) translateY(calc((0.4 + var(--p) * 0.6) * (-104px + var(--i) * 34px))); }
+  .note b { font-size: 22px; }
+  .envelopes { gap: 46px 24px; }
+}
+@media (max-width: 640px) {
+  .hero > div:first-child > div { display: grid; }
+}
+@media (prefers-reduced-motion: reduce) { .envelope, .envelope i, .envelope b { transition: none; animation: none; } }

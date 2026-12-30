@@ -22,7 +22,6 @@ export const useCampaignMeters = (campaignId: string) => {
     queryFn: () => campaignEngagementService.getMeters(campaignId),
     enabled: !!campaignId,
     staleTime: 60 * 1000,
-    retry: 1,
   })
 }
 
@@ -33,7 +32,6 @@ export const useCampaignVirality = (campaignId: string, enabled = true) => {
     queryFn: () => campaignEngagementService.getVirality(campaignId),
     enabled: enabled && !!campaignId,
     staleTime: 2 * 60 * 1000,
-    retry: 1,
   })
 }
 
@@ -44,7 +42,6 @@ export const useDonorFeed = (campaignId: string, limit = 20) => {
     queryFn: () => campaignEngagementService.getDonorFeed(campaignId, limit),
     enabled: !!campaignId,
     staleTime: 30 * 1000,
-    retry: 1,
   })
 }
 
@@ -85,6 +82,7 @@ export const useUpdateShareBudget = (campaignId: string) => {
     mutationFn: (payload: UpdateShareBudgetPayload) =>
       campaignEngagementService.updateShareBudget(campaignId, payload),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['campaigns'] })
       queryClient.invalidateQueries({ queryKey: ['campaign', campaignId] })
       queryClient.invalidateQueries({ queryKey: ENGAGEMENT_KEYS.meters(campaignId) })
       toast.success('Share budget updated')

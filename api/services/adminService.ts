@@ -70,6 +70,9 @@ export interface DashboardOverview {
     open_alerts: number
     critical_alerts: number
     transactions_on_hold: number
+    open_support: number
+    business_checks: number
+    flagged_comments: number
   }
   recent_activity: AuditLogEntry[]
 }
@@ -294,7 +297,6 @@ export interface AdminUser {
   display_name: string
   role: string
   admin_roles?: string[]
-  verified: boolean
   verification_status?: string
   blocked: boolean
   trust_score?: number
@@ -318,7 +320,9 @@ export interface UserReport {
   _id: string
   report_id: string
   reason: string
-  description: string
+  description?: string
+  /** What was reported, when it wasn't the person themselves. */
+  about?: { kind: string; title?: string; path?: string }
   status: string
   severity: string
   action_taken?: string
@@ -429,6 +433,36 @@ export interface FraudAssessment {
 }
 
 // ── Audit (AD-09) ─────────────────────────────────────────────────────────
+export interface SiteSettings {
+  moderation_rules: Record<string, number>
+  external_links: { social: { platform: string; url: string }[]; programs: { label: string; url: string; kind?: string }[] }
+  /** Shown to staff, but set on the server. */
+  fees: Record<string, number>
+}
+
+export interface Broadcast {
+  _id: string
+  title: string
+  message: string
+  status: string
+  created_at: string
+  created_by?: { display_name: string } | null
+  execution?: { successful_sends?: number }
+}
+
+export interface StaffSpotlight {
+  _id: string
+  key: string
+  title: string
+  subtitle: string
+  href: string
+  cta_label: string
+  icon: string
+  priority: number
+  active: boolean
+  is_new_until: string | null
+}
+
 export interface AuditLogEntry {
   _id: string
   action_type: string
@@ -662,13 +696,18 @@ export const adminService = {
     apiClient.post(`/admin/fraud/assessments/${id}/review`, body).then((r) => r.data.data),
 
   // AD-07 Config
-  config: () => apiClient.get('/admin/config').then((r) => r.data.data as Record<string, Record<string, unknown>>),
-  updateConfig: (key: string, value: Record<string, unknown>) =>
+  config: () => apiClient.get('/admin/config').then((r) => r.data.data as SiteSettings),
+  updateConfig: (key: string, value: unknown) =>
     apiClient.put(`/admin/config/${key}`, { value }).then((r) => r.data.data),
+  broadcastAudience: () => apiClient.get('/admin/broadcasts/audience').then((r) => r.data.data.count as number),
   broadcasts: (params?: Query) =>
-    apiClient.get('/admin/broadcasts', { params: clean(params) }).then((r) => r.data.data),
-  createBroadcast: (body: Record<string, unknown>) =>
-    apiClient.post('/admin/broadcasts', body).then((r) => r.data.data),
+    apiClient.get('/admin/broadcasts', { params: clean(params) }).then((r) => r.data.data as { broadcasts: Broadcast[]; pagination: Pagination }),
+  createBroadcast: (body: { title: string; message: string; confirm_count: number }) =>
+    apiClient.post('/admin/broadcasts', body).then((r) => r.data.data as Broadcast),
+
+  // What you can do here
+  spotlights: () => apiClient.get('/admin/feature-spotlights').then((r) => r.data.data.items as StaffSpotlight[]),
+  saveSpotlight: (key: string, body: Partial<StaffSpotlight>) => apiClient.put(`/admin/feature-spotlights/${encodeURIComponent(key)}`, body).then((r) => r.data.data),
 
   // AD-09 Audit
   audit: (params?: Query) =>

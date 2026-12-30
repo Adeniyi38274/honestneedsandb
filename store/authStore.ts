@@ -1,6 +1,7 @@
 'use client'
 
 import { create } from 'zustand'
+import { SESSION_DAYS } from '@/lib/api'
 
 export interface User {
   id: string
@@ -30,39 +31,21 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   isAuthenticated: false,
   isLoading: false,
 
-  setAuth: (user: User, token: string) => {
-    console.log('[AuthStore] setAuth called', {
-      userId: user?.id,
-      tokenLength: token?.length || 0,
-      timestamp: new Date().toISOString()
-    })
-    
+  setAuth: (account: User, token: string) => {
+    // The sign-in reply calls it `name`; everything else reads `displayName`.
+    const user = { ...account, displayName: account.displayName || (account as { name?: string }).name || '' }
     set({ user, token, isAuthenticated: true })
-    
-    if (typeof window !== 'undefined') {
-      // Store in localStorage for client-side access
-      localStorage.setItem('auth_token', token)
-      localStorage.setItem('user', JSON.stringify(user))
-      
-      console.log('[AuthStore] ✓ Saved to localStorage', {
-        tokenStored: !!localStorage.getItem('auth_token'),
-        userStored: !!localStorage.getItem('user')
-      })
-      
-      // Store in cookies for server-side middleware access
-      // Set tokens with a 7-day expiration
-      const expirationDate = new Date()
-      expirationDate.setDate(expirationDate.getDate() + 7)
-      const expires = expirationDate.toUTCString()
-      
-      document.cookie = `auth_token=${token}; expires=${expires}; path=/; SameSite=Lax`
-      document.cookie = `user_role=${user.role}; expires=${expires}; path=/; SameSite=Lax`
-      document.cookie = `user_id=${user.id}; expires=${expires}; path=/; SameSite=Lax`
-      
-      console.log('[AuthStore] ✓ Saved to cookies')
-    } else {
-      console.warn('[AuthStore] Not in browser - localStorage not available')
-    }
+    if (typeof window === 'undefined') return
+
+    localStorage.setItem('auth_token', token)
+    localStorage.setItem('user', JSON.stringify(user))
+
+    // proxy.ts reads these on the server to guard pages.
+    const until = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toUTCString()
+    const rest = `expires=${until}; path=/; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`
+    document.cookie = `auth_token=${token}; ${rest}`
+    document.cookie = `user_role=${user.role}; ${rest}`
+    document.cookie = `user_id=${user.id}; ${rest}`
   },
 
   clearAuth: () => {
@@ -88,6 +71,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       set({ user: updated })
       if (typeof window !== 'undefined') {
         localStorage.setItem('user', JSON.stringify(updated))
+        const token = get().token
+        if (updates.role && token) get().setAuth(updated, token) // proxy.ts reads the role from a cookie
       }
     }
   },
