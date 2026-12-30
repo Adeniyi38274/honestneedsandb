@@ -363,7 +363,7 @@
 
 /* Community */
 .community { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
-.storyVideo { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 16px; background: var(--ink); transform: perspective(1300px) rotateX(var(--lift)); }
+.storyVideo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; background: var(--ink); transform: perspective(1300px) rotateX(var(--lift)); }
 .posts { margin-bottom: 28px; }
 .posts li { padding: 18px 0; border-top: 1px solid var(--line); }
 .page .posts p { margin: 0 0 6px; font-size: 18px; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

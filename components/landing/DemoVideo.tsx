@@ -2,9 +2,8 @@
 
 import { useRef } from 'react'
 import { Play, X } from 'lucide-react'
+import { DEMO_VIDEO } from '@/lib/siteVideos'
 import s from './landing.module.css'
-
-const SRC = 'https://res.cloudinary.com/dctvil2gu/video/upload/v1780898911/Honestneed_fgty7u.mp4'
 
 // BackgroundMusicPlayer listens for these and lowers the music while a video plays.
 const duck = () => window.dispatchEvent(new Event('hn:duck-audio'))
@@ -29,7 +28,7 @@ export default function DemoVideo() {
         <span>
           <Play size={16} fill="currentColor" aria-hidden />
         </span>
-        Watch the 60-second demo
+        Watch the demo
       </button>
       <dialog
         ref={dialog}
@@ -41,7 +40,7 @@ export default function DemoVideo() {
         <button type="button" className={s.dialogClose} aria-label="Close video" onClick={() => dialog.current?.close()}>
           <X size={22} />
         </button>
-        <video ref={video} src={SRC} controls playsInline preload="none" onPlay={duck} onPause={unduck} onEnded={unduck} />
+        <video ref={video} src={DEMO_VIDEO} controls playsInline preload="none" onPlay={duck} onPause={unduck} onEnded={unduck} />
       </dialog>
     </>
   )

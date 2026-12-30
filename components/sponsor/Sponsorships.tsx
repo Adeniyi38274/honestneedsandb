@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Check, Plus } from 'lucide-react'
 import a from '@/components/account/account.module.css'
+import { COMMUNITY_VIDEO } from '@/lib/siteVideos'
 import { Button } from '@/components/ui/Button'
 import { TIERS, dollars, metalOf, useSponsors, type Tier } from './data'
 import Plaque, { SponsorList, Wall } from './Plaque'
@@ -44,11 +45,11 @@ export default function Sponsorships() {
             <video
               className={s.video}
               style={{ marginTop: 28 }}
-              src="https://res.cloudinary.com/dctvil2gu/video/upload/v1779616053/modified-video_lotu6r.mp4"
-              poster="/landing/park.webp"
+              src={COMMUNITY_VIDEO.src}
+              poster={COMMUNITY_VIDEO.poster}
               controls
               playsInline
-              preload="none"
+              preload="metadata"
               aria-label="Honest Need community video"
             />
           </section>
